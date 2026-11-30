@@ -16,8 +16,10 @@ import {
   CalendarClock,
   ShieldAlert,
   Check,
+  Bell,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
+import { EmptyState } from "@/components/empty-state"
 
 type Category = "booking" | "risk" | "summary" | "appointment" | "admin"
 
@@ -107,11 +109,13 @@ function NotificationsContent() {
           {loading ? <div className="p-4 text-sm text-muted-foreground">Loading notifications...</div> : null}
 
           {!loading && !items.length ? (
-            <div className="p-4 text-sm text-muted-foreground">
-              {role === "admin"
-                ? "No pending therapist verification requests."
-                : "No notifications yet."}
-            </div>
+            <EmptyState
+              icon={Bell}
+              title={role === "admin" ? "No pending requests" : "You're all caught up"}
+              description={role === "admin"
+                ? "New therapist verification requests will appear here."
+                : "New notifications about appointments and patient updates will appear here."}
+            />
           ) : null}
 
           {items.map((n) => {

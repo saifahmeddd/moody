@@ -20,8 +20,9 @@ import {
   YAxis,
 } from "recharts"
 import { useAppointments, usePatients, useRiskAlerts } from "@/lib/hooks"
-import { Users, CheckCircle2, AlertTriangle, TrendingUp, Repeat } from "lucide-react"
+import { Users, CheckCircle2, AlertTriangle, TrendingUp, Repeat, CalendarDays, BarChart3 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
+import { EmptyState } from "@/components/empty-state"
 
 const sessionsConfig = {
   sessions: { label: "Sessions", color: "var(--chart-1)" },
@@ -85,8 +86,9 @@ function ReportsPageContent() {
   const totalPatients = (patients || []).length
   const completedAppointments = ((appointments || []) as any[]).filter((appointment) => appointment.status === "completed")
   const totalSessions = completedAppointments.length
-  const totalAlerts = (alerts || []).length
-  const criticalAlerts = ((alerts || []) as any[]).filter((a) => a.riskLevel === "critical").length
+  const activeAlerts = ((alerts || []) as any[]).filter((alert) => !alert.isAcknowledged)
+  const totalAlerts = activeAlerts.length
+  const criticalAlerts = activeAlerts.filter((a) => a.riskLevel === "critical").length
   const activePatients = ((patients || []) as any[]).filter((patient) => patient.status === "active").length
 
   const metrics: { label: string; value: string; sub: string; icon: LucideIcon; accent: string }[] = [
@@ -109,12 +111,12 @@ function ReportsPageContent() {
       value: String(totalAlerts),
       sub: `${criticalAlerts} critical alerts requiring review`,
       icon: AlertTriangle,
-      accent: "text-destructive bg-destructive/10",
+      accent: totalAlerts > 0 ? "text-destructive bg-destructive/10" : "text-muted-foreground bg-muted",
     },
     {
       label: "Avg Sessions / Patient",
       value: totalPatients > 0 ? (totalSessions / totalPatients).toFixed(1) : "0.0",
-      sub: "Engagement ratio",
+      sub: "Completed sessions per patient",
       icon: TrendingUp,
       accent: "text-success bg-success/10",
     },
@@ -165,15 +167,23 @@ function ReportsPageContent() {
             <p className="text-sm text-muted-foreground">Monthly session volume</p>
           </CardHeader>
           <CardContent>
-            <ChartContainer config={sessionsConfig} className="h-65 w-full">
-              <BarChart data={retentionData} margin={{ left: 0, right: 12, top: 8 }}>
-                <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                <XAxis dataKey="month" tickLine={false} axisLine={false} tickMargin={8} />
-                <YAxis tickLine={false} axisLine={false} width={32} />
-                <ChartTooltip content={<ChartTooltipContent />} />
-                <Bar dataKey="sessions" fill="var(--color-sessions)" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ChartContainer>
+            {retentionData.every((month) => month.sessions === 0) ? (
+              <EmptyState
+                icon={CalendarDays}
+                title="No completed sessions yet"
+                description="Monthly session totals will appear once appointments are completed."
+              />
+            ) : (
+              <ChartContainer config={sessionsConfig} className="h-65 w-full">
+                <BarChart data={retentionData} margin={{ left: 0, right: 12, top: 8 }}>
+                  <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                  <XAxis dataKey="month" tickLine={false} axisLine={false} tickMargin={8} />
+                  <YAxis tickLine={false} axisLine={false} width={32} />
+                  <ChartTooltip content={<ChartTooltipContent />} />
+                  <Bar dataKey="sessions" fill="var(--color-sessions)" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ChartContainer>
+            )}
           </CardContent>
         </Card>
 
@@ -183,21 +193,29 @@ function ReportsPageContent() {
             <p className="text-sm text-muted-foreground">Active caseload over time</p>
           </CardHeader>
           <CardContent>
-            <ChartContainer config={servedConfig} className="h-65 w-full">
-              <AreaChart data={retentionData} margin={{ left: 0, right: 12, top: 8 }}>
-                <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                <XAxis dataKey="month" tickLine={false} axisLine={false} tickMargin={8} />
-                <YAxis tickLine={false} axisLine={false} width={32} />
-                <ChartTooltip content={<ChartTooltipContent />} />
-                <Area
-                  dataKey="served"
-                  stroke="var(--color-served)"
-                  fill="var(--color-served)"
-                  fillOpacity={0.15}
-                  strokeWidth={2.5}
-                />
-              </AreaChart>
-            </ChartContainer>
+            {retentionData.every((month) => month.served === 0) ? (
+              <EmptyState
+                icon={BarChart3}
+                title="No patient activity yet"
+                description="Patient activity by month will appear here."
+              />
+            ) : (
+              <ChartContainer config={servedConfig} className="h-65 w-full">
+                <AreaChart data={retentionData} margin={{ left: 0, right: 12, top: 8 }}>
+                  <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                  <XAxis dataKey="month" tickLine={false} axisLine={false} tickMargin={8} />
+                  <YAxis tickLine={false} axisLine={false} width={32} />
+                  <ChartTooltip content={<ChartTooltipContent />} />
+                  <Area
+                    dataKey="served"
+                    stroke="var(--color-served)"
+                    fill="var(--color-served)"
+                    fillOpacity={0.15}
+                    strokeWidth={2.5}
+                  />
+                </AreaChart>
+              </ChartContainer>
+            )}
           </CardContent>
         </Card>
       </div>

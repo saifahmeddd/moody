@@ -8,6 +8,8 @@ import { AlertTriangle, AlertCircle, Info, ArrowRight, Check } from "lucide-reac
 import { cn } from "@/lib/utils"
 import Link from "next/link"
 import { Skeleton } from "@/components/ui/skeleton"
+import { EmptyState } from "@/components/empty-state"
+import { formatDisplayName, getInitials } from "@/lib/display"
 
 const severityConfig = {
   critical: {
@@ -39,6 +41,7 @@ const severityConfig = {
 export function EarlyWarningAlerts() {
   const { data: alerts, loading, error } = useRiskAlerts()
   const { execute: acknowledge, loading: acknowledging, error: acknowledgeError } = useAcknowledgeRiskAlert()
+  const activeAlerts = (alerts || []).filter((alert: any) => !alert.isAcknowledged)
 
   const LoadingSkeleton = () => (
     <div className="space-y-3">
@@ -64,13 +67,14 @@ export function EarlyWarningAlerts() {
           <div className="text-sm text-muted-foreground">
             Failed to load alerts
           </div>
-        ) : !alerts || alerts.length === 0 ? (
-          <div className="py-8 text-center text-sm text-muted-foreground">
-            No active alerts — all patients are stable
-          </div>
+        ) : activeAlerts.length === 0 ? (
+          <EmptyState
+            icon={Info}
+            title="No active alerts"
+            description="New risk alerts will appear here for timely review."
+          />
         ) : (
-          alerts
-            .filter((alert: any) => !alert.isAcknowledged)
+          activeAlerts
             .slice(0, 4)
             .map((alert: any) => {
               const cfg =
@@ -99,7 +103,7 @@ export function EarlyWarningAlerts() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-semibold text-foreground">
-                          {alert.patientFirstName || "Patient"} — Risk Alert
+                          {formatDisplayName(alert.patientFirstName) || "Patient"} — Risk Alert
                         </p>
                         <span
                           className={cn(
@@ -119,7 +123,7 @@ export function EarlyWarningAlerts() {
                             alt={alert.patientFirstName}
                           />
                           <AvatarFallback className="text-[9px]">
-                            {alert.patientFirstName?.[0]}
+                            {getInitials(alert.patientFirstName)}
                           </AvatarFallback>
                         </Avatar>
                         <span className="text-xs text-muted-foreground">
