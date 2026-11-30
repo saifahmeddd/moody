@@ -89,9 +89,9 @@
 
 | Suite | Total | Passed | Failed | Skipped | Duration | Date run |
 |---|---|---|---|---|---|---|
-| Frontend (Vitest) | 60 | 60 | 0 | 0 | 6.23s | 2026-12-01 |
-| Backend (pytest) | 112 | 111 | 0 | 1 | 1.52s | 2026-12-01 |
-| **Total** | 172 | 171 | 0 | 1 | 7.75s | 2026-12-01 |
+| Frontend (Vitest) | 60 | 60 | 0 | 0 | 3.95s | 2026-12-01 |
+| Backend (pytest) | 112 | 111 | 0 | 1 | 1.13s | 2026-12-01 |
+| **Total** | 172 | 171 | 0 | 1 | 5.08s | 2026-12-01 |
 
 ### 3.2 Coverage
 
