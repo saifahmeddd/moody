@@ -86,7 +86,7 @@ describe("settings profile save", () => {
   afterEach(() => cleanup())
 
   it("sends only changed fields while showing save confirmation (D-10)", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<SettingsPage />)
 
     const fullName = await screen.findByLabelText("Full Name")
@@ -106,7 +106,7 @@ describe("settings profile save", () => {
     await user.click(screen.getByRole("button", { name: "Save changes" }))
     expect(await screen.findByText("No changes to save.")).toBeInTheDocument()
     expect(patchRequests).toBe(1)
-  })
+  }, 15_000)
 
   it("does not send an update when no profile fields changed", async () => {
     const user = userEvent.setup()

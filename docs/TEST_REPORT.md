@@ -4,8 +4,8 @@
 |---|---|
 | Project | Moody Therapist Portal (Next.js frontend, FastAPI backend) |
 | Repository | https://github.com/saifahmeddd/moody |
-| Commit tested | `4cef055` (source changes included in the final test run) |
-| Report status | **Draft. Automated results are recorded; manual results are not yet recorded.** |
+| Commit tested | `d694fae` plus the frontend test additions in the tested working tree |
+| Report status | **Automated results recorded; manual results are not yet recorded.** |
 | Test date | 2026-12-01 |
 | Tester | _to be filled_ |
 | Environment | Node 22.15.0, Python 3.11.7, browser: _not run_, OS: macOS |
@@ -18,8 +18,8 @@
 
 **In scope**
 
-- Frontend unit tests (Vitest): data-loading hook, dashboard statistics, risk queue sorting, status and risk badges, name resolution, password policy, availability conversion, and the API client.
-- Frontend component tests (Vitest + Testing Library + MSW): dashboard in loading, loaded, and error states; service toggle; settings save.
+- Frontend tests (Vitest): authentication and onboarding, patient and appointment workflows, reporting, admin pages, dashboard and shared components, authentication/session utilities, data hooks, and API contracts.
+- Frontend integration/component tests (Testing Library + MSW): loading, success, empty, and error states; form submissions; profile updates; navigation; and upload outcomes.
 - Backend unit tests (pytest): authentication on endpoints, patient and alert list error handling, field encryption, and upload validation.
 - Manual functional tests for the main screens, run against a local stack.
 
@@ -42,14 +42,19 @@
 | UT-FE-03 | `lib/risk-sort.test.ts` | Critical patients sort first; missing risk level sorts last | Unit | Passed |
 | UT-FE-04 | `components/status-badges.test.tsx` | Each status and risk level maps to the correct label and style | Unit | Passed |
 | UT-FE-05 | `lib/display-name.test.ts` | One name source is used; email is a fallback only | Unit | Passed |
-| UT-FE-06 | `lib/api.test.ts` (existing) | Bearer token sent; payloads exact; unauthenticated calls refused | Unit | Passed |
+| UT-FE-06 | `lib/api.test.ts` | Authenticated API methods use the expected URLs and methods; payloads, errors, uploads, and unauthenticated calls are handled | Unit | Passed (40 tests) |
 | UT-FE-07 | `lib/portal-contracts.test.ts` (existing) | Password policy; availability conversion; patient mapping; task status | Unit | Passed |
 | UT-FE-08 | `app/dashboard/dashboard.test.tsx` | Dashboard shows skeletons, data, and error messages correctly | Component | Passed |
 | UT-FE-09 | `app/services/service-toggle.test.tsx` | Toggle updates state and reflects the saved value | Component | Passed |
-| UT-FE-10 | `app/settings/settings-save.test.tsx` | Profile save sends only changed values and shows confirmation | Component | xfail (D-10; Vitest `it.fails`) |
+| UT-FE-10 | `app/settings/settings-save.test.tsx` | Profile save sends only changed values, skips no-op saves, and handles save and validation errors | Component | Passed (9 tests) |
 | UT-FE-11 | `lib/display.test.ts` | Display formatting and profile/auth name precedence over email | Unit | Passed |
+| UT-FE-12 | `app/(auth)/*/page.test.tsx` | Login persistence and access routing; registration validation/submission; password-reset success and errors | Component | Passed (10 tests) |
+| UT-FE-13 | Patient, appointment, report, and notification page tests | Search/create patients, patient details and notes, appointment confirmation, report metrics, and marking notifications read | Component | Passed |
+| UT-FE-14 | Admin, AI assistant, and Firebase debug page tests | Admin profile/password/therapist workflows, AI task status, and Firebase/backend diagnostics | Component | Passed |
+| UT-FE-15 | Shared component tests under `components/` | Navigation, uploads, password rules, analytics, risk alerts/queue, and appointment displays | Component | Passed |
+| UT-FE-16 | `app/*` infrastructure and `lib/*` utility tests | Auth providers/guards, root layouts/routes, Firebase setup, session termination, and data loading | Unit | Passed |
 | UT-BE-01 | `backend/app/test_auth_endpoints.py` | Missing or invalid token returns 422 or 401 on protected routes | Unit | Passed |
-| UT-BE-02 | `backend/app/test_list_errors.py` | Patient and alert lists return an error when the database is unavailable, not an empty list | Unit | Passed (2); xfail (D-03, 1) |
+| UT-BE-02 | `backend/app/test_list_errors.py` | Patient and alert lists return an error when the database is unavailable, not an empty list | Unit | Passed (3) |
 | UT-BE-03 | `backend/app/test_field_encryption.py` (existing) | Encryption round-trip works; wrong key fails | Unit | Passed |
 | UT-BE-04 | `backend/app/test_uploads.py` (existing) | Valid images and PDFs accepted; invalid or oversized files rejected | Unit | Passed |
 | UT-BE-05 | Other existing backend tests | Appointments, AI documents, security, and portal use cases | Unit | Passed |
@@ -89,33 +94,34 @@
 
 | Suite | Total | Passed | Failed | Skipped | Duration | Date run |
 |---|---|---|---|---|---|---|
-| Frontend (Vitest) | 60 | 60 | 0 | 0 | 3.95s | 2026-12-01 |
-| Backend (pytest) | 112 | 111 | 0 | 1 | 1.13s | 2026-12-01 |
-| **Total** | 172 | 171 | 0 | 1 | 5.08s | 2026-12-01 |
+| Frontend (Vitest) | 182 | 182 | 0 | 0 | 86.92s | 2026-12-01 |
+| Backend (pytest) | 112 | 112 | 0 | 0 | 1.43s | 2026-12-01 |
+| **Total** | 294 | 294 | 0 | 0 | 88.36s | 2026-12-01 |
 
 ### 3.2 Coverage
 
 | Scope | Lines | Branches | Functions | Statements |
 |---|---|---|---|---|
-| Frontend (`lib/`) | 56.7% | 54.3% | 45.1% | 54.7% |
-| Frontend (`components/`) | 5.1% | 6.9% | 6.5% | 4.9% |
+| Frontend (all) | 70.0% | 57.7% | 65.2% | 67.9% |
+| Frontend (`lib/`) | 81.7% | 65.8% | 78.1% | 78.9% |
+| Frontend (`components/`) | 79.5% | 67.2% | 82.3% | 77.8% |
+| Frontend (`app/`) | 64.7% | 54.5% | 55.3% | 62.7% |
 | Backend (`app/`) | 63.4% | 31.9% | N/A | 63.4% |
 
-Coverage thresholds set in the config: lines 60%, branches 50%, functions 60%, statements 60%. Result: **fail** (frontend overall coverage is below all four thresholds). Backend function coverage is not measured by pytest-cov.
+Coverage thresholds set in the config: lines 60%, branches 50%, functions 60%, statements 60%. Result: **pass**. Backend function coverage is not measured by pytest-cov.
 
 ### 3.3 Commands used
 
 ```bash
-# Frontend
-npm ci
-npm run test:coverage
-npm run test:report
+# Full frontend, backend, and report pipeline
+./scripts/test-all.sh
 
-# Backend (from the repository root)
-cd backend
-python -m pytest --junitxml=../reports/junit-backend.xml --cov=app --cov-branch --cov-report=json:../reports/coverage-backend.json --cov-report=term
-python -m pytest
+# Additional frontend checks
+npx tsc --noEmit
+npm run lint
 ```
+
+`npx tsc --noEmit` passed. `npm run lint` passed with 0 errors and 126 warnings.
 
 ---
 
@@ -133,14 +139,14 @@ Record each failure in Section 5 with a defect ID.
 |---|---|---|---|---|---|
 | D-01 | High | Dashboard | When patient and alert requests fail, the stat cards show 0. This looks like real data in a clinical setting. | MT-05, UT-FE-02 | Fixed in this branch |
 | D-02 | Medium | Dashboard, topbar | The greeting uses `user.displayName`. The topbar uses `profile.name`. The two can show different values. | MT-06, UT-FE-05 | Fixed in this branch |
-| D-03 | High | Backend | `get_patients_for_therapist` returns an empty list when the database is missing, so a misconfigured server shows "No patients yet." | UT-BE-02 | Open; xfail |
+| D-03 | High | Backend | A missing database could be reported as an empty patient list, making a misconfigured server show "No patients yet." | UT-BE-02 | Fixed in this branch; returns HTTP 503 |
 | D-04 | Medium | Appointments | Two appointments with the same time are not flagged as a conflict. | MT-11 | Open |
 | D-05 | High (security) | Repository | `backend/.env` is committed to a public repository and contains API keys and an admin bootstrap secret. | Static review | Mitigation confirmed by maintainer; rotation and history remediation not independently verified. |
 | D-06 | High (security) | Repository | Patient-related uploads under `backend/uploads/` are committed. | Static review | Open |
 | D-07 | Low | Frontend | `app/firebase-debug/` ships to production and calls anonymous sign-in. | Static review | Open |
 | D-08 | Low | Repository | Two lockfiles (`package-lock.json`, `pnpm-lock.yaml`). 21 compiled Python files are tracked. | Static review | Open |
 | D-09 | Low | Documentation | The README says `cd web`, but the app is at the repository root. | Static review | Open |
-| D-10 | Medium | Settings | Profile save submits unchanged profile fields instead of only the fields changed by the user. | UT-FE-10 | Open; xfail |
+| D-10 | Medium | Settings | Profile save submitted unchanged profile fields instead of only the fields changed by the user. | UT-FE-10 | Fixed in this branch |
 
 Severity: High means data, security, or patient-safety impact. Medium means incorrect information shown to the user. Low means cleanup or minor issues.
 

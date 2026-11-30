@@ -1,7 +1,7 @@
-import { act, renderHook, waitFor } from "@testing-library/react"
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { patientAPI } from "./api"
-import { usePatients } from "./hooks"
+import { patientAPI, uploadsAPI } from "./api"
+import { usePatients, useUploadDocument } from "./hooks"
 
 vi.mock("firebase/auth", () => ({
   onAuthStateChanged: () => () => undefined,
@@ -11,9 +11,12 @@ vi.mock("./firebase", () => ({
   auth: { currentUser: null },
 }))
 
-describe("usePatients", () => {
-  afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
+describe("usePatients", () => {
   it("starts loading and stores returned patient data", async () => {
     vi.spyOn(patientAPI, "list").mockResolvedValue({
       patients: [{ id: "p-1", firstName: "Aisha" }],
@@ -49,5 +52,41 @@ describe("usePatients", () => {
     await act(async () => result.current.refetch())
     await waitFor(() => expect(result.current.data).toEqual([{ id: "p-2" }]))
     expect(list).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe("useUploadDocument", () => {
+  it("passes the file and document type through and stores the result", async () => {
+    const response = { filePath: "uploads/license.pdf" }
+    const upload = vi.spyOn(uploadsAPI, "uploadDocument").mockResolvedValue(response)
+    const file = new File(["license"], "license.pdf", { type: "application/pdf" })
+    const { result } = renderHook(() => useUploadDocument())
+
+    await act(async () => {
+      await expect(
+        result.current.execute({ file, documentType: "license" }),
+      ).resolves.toEqual(response)
+    })
+
+    expect(upload).toHaveBeenCalledWith(file, "license")
+    expect(result.current.data).toEqual(response)
+    expect(result.current.loading).toBe(false)
+    expect(result.current.error).toBeNull()
+  })
+
+  it("exposes a normalized Error and rethrows failed uploads", async () => {
+    vi.spyOn(uploadsAPI, "uploadDocument").mockRejectedValue("upload rejected")
+    const file = new File(["license"], "license.pdf", { type: "application/pdf" })
+    const { result } = renderHook(() => useUploadDocument())
+
+    await act(async () => {
+      await expect(
+        result.current.execute({ file, documentType: "license" }),
+      ).rejects.toThrow("upload rejected")
+    })
+
+    expect(result.current.error).toBeInstanceOf(Error)
+    expect(result.current.error?.message).toBe("upload rejected")
+    expect(result.current.loading).toBe(false)
   })
 })

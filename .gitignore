@@ -40,4 +40,5 @@ backend/local-uploads/
 
 # Generated test reports
 reports/
+!app/reports/
 .coverage*

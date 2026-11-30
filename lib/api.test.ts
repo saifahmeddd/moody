@@ -10,7 +10,17 @@ vi.mock("./firebase", () => ({
   auth: firebaseState,
 }))
 
-import { aiAPI, appointmentAPI, patientAPI, uploadsAPI } from "./api"
+import {
+  aiAPI,
+  alertsAPI,
+  appointmentAPI,
+  moodAPI,
+  notesAPI,
+  notificationsAPI,
+  patientAPI,
+  serviceAPI,
+  uploadsAPI,
+} from "./api"
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -141,5 +151,249 @@ describe("authenticated API integration contract", () => {
       "http://localhost:8000/api/uploads/documents%2Ftherapist%20one%2Flicense.pdf",
     )
     expect(fetchMock.mock.calls[0][1]?.method).toBe("DELETE")
+  })
+
+  it.each([
+    [
+      "get patient",
+      () => patientAPI.get("patient-1"),
+      "/api/patients/patient-1",
+      "GET",
+    ],
+    [
+      "delete patient",
+      () => patientAPI.delete("patient-1"),
+      "/api/patients/patient-1",
+      "DELETE",
+    ],
+    [
+      "unlink mobile account",
+      () => patientAPI.unlinkMobileAccount("patient-1"),
+      "/api/patients/patient-1/link",
+      "DELETE",
+    ],
+    [
+      "get mobile activity",
+      () => patientAPI.getMobileActivity("patient-1", 5),
+      "/api/patients/patient-1/mobile-activity?limit=5",
+      "GET",
+    ],
+    [
+      "list appointments without filters",
+      () => appointmentAPI.list(),
+      "/api/appointments/",
+      "GET",
+    ],
+    [
+      "get appointment",
+      () => appointmentAPI.get("appointment-1"),
+      "/api/appointments/appointment-1",
+      "GET",
+    ],
+    [
+      "update appointment",
+      () => appointmentAPI.update("appointment-1", { notes: "Updated" }),
+      "/api/appointments/appointment-1",
+      "PATCH",
+    ],
+    [
+      "confirm appointment",
+      () => appointmentAPI.confirm("appointment-1"),
+      "/api/appointments/appointment-1/confirm",
+      "POST",
+    ],
+    [
+      "cancel appointment",
+      () => appointmentAPI.cancel("appointment-1"),
+      "/api/appointments/appointment-1/cancel",
+      "POST",
+    ],
+    ["list services", () => serviceAPI.list(), "/api/services/", "GET"],
+    [
+      "create service",
+      () =>
+        serviceAPI.create({
+          name: "Consultation",
+          description: "Initial",
+          duration: 30,
+          price: 90,
+        }),
+      "/api/services/",
+      "POST",
+    ],
+    [
+      "update service",
+      () => serviceAPI.update("service-1", { isActive: false }),
+      "/api/services/service-1",
+      "PATCH",
+    ],
+    [
+      "delete service",
+      () => serviceAPI.delete("service-1"),
+      "/api/services/service-1",
+      "DELETE",
+    ],
+    [
+      "list mood entries",
+      () => moodAPI.list("patient-1", 5),
+      "/api/mood/entries/patient-1?limit=5",
+      "GET",
+    ],
+    [
+      "create mood entry",
+      () =>
+        moodAPI.create({
+          patientId: "patient-1",
+          moodScore: 4,
+          emotionalState: "calm",
+        }),
+      "/api/mood/entries",
+      "POST",
+    ],
+    [
+      "list clinical notes",
+      () => notesAPI.list("patient-1"),
+      "/api/notes/patient-1",
+      "GET",
+    ],
+    [
+      "create clinical note",
+      () => notesAPI.create({ patientId: "patient-1", content: "Session note" }),
+      "/api/notes/",
+      "POST",
+    ],
+    ["list alerts", () => alertsAPI.list(), "/api/alerts/", "GET"],
+    [
+      "create alert",
+      () =>
+        alertsAPI.create({
+          patientId: "patient-1",
+          title: "Check in",
+          description: "Follow up",
+          riskLevel: "high",
+        }),
+      "/api/alerts/",
+      "POST",
+    ],
+    [
+      "acknowledge alert",
+      () => alertsAPI.acknowledge("alert-1"),
+      "/api/alerts/alert-1/acknowledge",
+      "POST",
+    ],
+    [
+      "list notifications",
+      () => notificationsAPI.list(),
+      "/api/notifications/",
+      "GET",
+    ],
+    [
+      "mark notifications read",
+      () => notificationsAPI.markAllRead(),
+      "/api/notifications/read-all",
+      "PATCH",
+    ],
+    [
+      "upload profile photo",
+      () =>
+        uploadsAPI.uploadProfilePhoto(
+          new File(["photo"], "photo.png", { type: "image/png" }),
+        ),
+      "/api/uploads/profile-photo",
+      "POST",
+    ],
+    [
+      "upload document",
+      () =>
+        uploadsAPI.uploadDocument(
+          new File(["doc"], "license.pdf", { type: "application/pdf" }),
+          "license",
+        ),
+      "/api/uploads/document",
+      "POST",
+    ],
+    [
+      "upload audio",
+      () =>
+        uploadsAPI.uploadAudioRecording(
+          new File(["audio"], "session.wav", { type: "audio/wav" }),
+          "patient-1",
+          "2026-12-01",
+        ),
+      "/api/uploads/audio-recording",
+      "POST",
+    ],
+    [
+      "upload session export",
+      () =>
+        uploadsAPI.uploadSessionExport(
+          new File(["export"], "session.json", { type: "application/json" }),
+          "appointment-1",
+        ),
+      "/api/uploads/session-export",
+      "POST",
+    ],
+    [
+      "submit summary task",
+      () => aiAPI.submitSummarizeTask("appointment-1", "Session content"),
+      "/api/ai/summarize",
+      "POST",
+    ],
+    [
+      "submit extraction task",
+      () => aiAPI.submitExtractItems("appointment-1", "Session content"),
+      "/api/ai/extract-items",
+      "POST",
+    ],
+    [
+      "submit progress report",
+      () => aiAPI.submitProgressReport("patient-1"),
+      "/api/ai/progress-report",
+      "POST",
+    ],
+    [
+      "get task status",
+      () => aiAPI.getTaskStatus("task-1"),
+      "/api/ai/task-status/task-1",
+      "GET",
+    ],
+  ])("%s uses its endpoint and method", async (_name, invoke, path, method) => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(jsonResponse({ status: "success" }))
+
+    await invoke()
+
+    expect(fetchMock.mock.calls[0][0]).toBe(`http://localhost:8000${path}`)
+    expect(fetchMock.mock.calls[0][1]?.method).toBe(method)
+  })
+
+  it("uses a generic API error when an error response is not JSON", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("not-json", { status: 502 }),
+    )
+
+    await expect(patientAPI.list()).rejects.toThrow("API error: 502")
+  })
+
+  it("uses a generic API error when validation entries have no message", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      jsonResponse({ detail: [{ loc: ["body", "name"] }] }, 422),
+    )
+
+    await expect(patientAPI.list()).rejects.toThrow("API error: 422")
+  })
+
+  it("surfaces file upload errors from the backend", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      jsonResponse({ detail: "Unsupported document" }, 415),
+    )
+
+    await expect(
+      uploadsAPI.uploadDocument(
+        new File(["document"], "notes.txt", { type: "text/plain" }),
+        "license",
+      ),
+    ).rejects.toThrow("Unsupported document")
   })
 })
