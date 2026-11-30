@@ -88,6 +88,12 @@ async def list_patients(authorization: str = Header(...)):
     decoded = verify_token(authorization)
     therapist_uid = decoded.get("uid")
 
+    if not db.db:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Firestore is not configured on the backend.",
+        )
+
     try:
         patients = db.get_patients_for_therapist(therapist_uid)
         return {

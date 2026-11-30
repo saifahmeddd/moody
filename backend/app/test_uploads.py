@@ -8,7 +8,11 @@ from fastapi import HTTPException
 from PIL import Image
 
 from app.api import uploads
-from app.api.uploads import PROFILE_PHOTO_MAX_BYTES, normalize_profile_photo
+from app.api.uploads import (
+    DOCUMENT_MAX_BYTES,
+    PROFILE_PHOTO_MAX_BYTES,
+    normalize_profile_photo,
+)
 
 
 class ProfilePhotoTests(unittest.TestCase):
@@ -32,6 +36,28 @@ class ProfilePhotoTests(unittest.TestCase):
 
 
 class DurableFileUploadTests(unittest.TestCase):
+    def test_rejects_credential_documents_over_the_size_limit(self):
+        with self.assertRaises(HTTPException) as raised:
+            uploads.validate_credential_document(
+                "license.pdf",
+                "application/pdf",
+                b"%PDF-" + b"x" * DOCUMENT_MAX_BYTES,
+            )
+
+        self.assertEqual(raised.exception.status_code, 400)
+        self.assertIn("too large", raised.exception.detail.lower())
+
+    def test_rejects_unsupported_credential_document_types(self):
+        with self.assertRaises(HTTPException) as raised:
+            uploads.validate_credential_document(
+                "malware.exe",
+                "application/octet-stream",
+                b"executable",
+            )
+
+        self.assertEqual(raised.exception.status_code, 400)
+        self.assertIn("must be PDF", raised.exception.detail)
+
     def test_storage_upload_returns_non_expiring_download_token_url(self):
         blob = Mock()
         bucket = Mock(name="bucket")

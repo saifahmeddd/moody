@@ -10,19 +10,12 @@ import { ChevronRight, AlertTriangle } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/empty-state"
 import { formatDisplayName, getInitials } from "@/lib/display"
-
-const riskOrder = { critical: 0, high: 1, medium: 2, low: 3 }
+import { sortByRisk } from "@/lib/risk-sort"
 
 export function RiskQueue() {
   const { data: patients, loading, error } = usePatients()
 
-  const sorted = [...(patients || [])]
-    .sort((a: any, b: any) => {
-      const aRiskScore = riskOrder[a.riskLevel as keyof typeof riskOrder] ?? 4
-      const bRiskScore = riskOrder[b.riskLevel as keyof typeof riskOrder] ?? 4
-      return aRiskScore - bRiskScore
-    })
-    .slice(0, 5) // Show top 5 high-risk patients
+  const sorted = sortByRisk(patients || []).slice(0, 5)
 
   const LoadingSkeleton = () => (
     <div className="space-y-2 px-6 py-3">

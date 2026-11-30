@@ -8,6 +8,7 @@ import { useAuth } from "@/app/providers"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { resolveDisplayName } from "@/lib/display"
 
 type Therapist = {
   uid: string
@@ -27,7 +28,7 @@ function AdminDashboardContent() {
     () => therapists.filter((t) => !t.verified).length,
     [therapists],
   )
-  const displayName = user?.displayName?.trim() || user?.email?.split("@")[0] || "Admin"
+  const displayName = resolveDisplayName([user?.displayName], "Admin")
 
   async function loadTherapists() {
     if (!user) return

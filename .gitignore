@@ -37,3 +37,8 @@ backend/firebase-adminsdk.json
 
 # Local uploads (development)
 backend/local-uploads/
+
+# Generated test reports
+reports/
+!app/reports/
+.coverage*
