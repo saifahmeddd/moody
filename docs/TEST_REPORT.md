@@ -47,6 +47,7 @@
 | UT-FE-08 | `app/dashboard/dashboard.test.tsx` | Dashboard shows skeletons, data, and error messages correctly | Component | Passed |
 | UT-FE-09 | `app/services/service-toggle.test.tsx` | Toggle updates state and reflects the saved value | Component | Passed |
 | UT-FE-10 | `app/settings/settings-save.test.tsx` | Profile save sends only changed values and shows confirmation | Component | xfail (D-10; Vitest `it.fails`) |
+| UT-FE-11 | `lib/display.test.ts` | Display formatting and profile/auth name precedence over email | Unit | Passed |
 | UT-BE-01 | `backend/app/test_auth_endpoints.py` | Missing or invalid token returns 422 or 401 on protected routes | Unit | Passed |
 | UT-BE-02 | `backend/app/test_list_errors.py` | Patient and alert lists return an error when the database is unavailable, not an empty list | Unit | Passed (2); xfail (D-03, 1) |
 | UT-BE-03 | `backend/app/test_field_encryption.py` (existing) | Encryption round-trip works; wrong key fails | Unit | Passed |
@@ -134,7 +135,7 @@ Record each failure in Section 5 with a defect ID.
 | D-02 | Medium | Dashboard, topbar | The greeting uses `user.displayName`. The topbar uses `profile.name`. The two can show different values. | MT-06, UT-FE-05 | Fixed in this branch |
 | D-03 | High | Backend | `get_patients_for_therapist` returns an empty list when the database is missing, so a misconfigured server shows "No patients yet." | UT-BE-02 | Open; xfail |
 | D-04 | Medium | Appointments | Two appointments with the same time are not flagged as a conflict. | MT-11 | Open |
-| D-05 | High (security) | Repository | `backend/.env` is committed to a public repository and contains API keys and an admin bootstrap secret. | Static review | Open. Rotate keys. |
+| D-05 | High (security) | Repository | `backend/.env` is committed to a public repository and contains API keys and an admin bootstrap secret. | Static review | Mitigation confirmed by maintainer; rotation and history remediation not independently verified. |
 | D-06 | High (security) | Repository | Patient-related uploads under `backend/uploads/` are committed. | Static review | Open |
 | D-07 | Low | Frontend | `app/firebase-debug/` ships to production and calls anonymous sign-in. | Static review | Open |
 | D-08 | Low | Repository | Two lockfiles (`package-lock.json`, `pnpm-lock.yaml`). 21 compiled Python files are tracked. | Static review | Open |
