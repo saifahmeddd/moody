@@ -52,7 +52,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
 
-      <nav className="flex-1 space-y-1 px-3 py-2">
+      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2">
         {nav.map((item) => {
           const active = pathname === item.href || pathname.startsWith(item.href + "/")
           const Icon = item.icon
@@ -75,7 +75,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         })}
       </nav>
 
-      <div className="m-3 rounded-xl border border-sidebar-border bg-sidebar-accent/50 p-4">
+      <div className="m-3 shrink-0 rounded-xl border border-sidebar-border bg-sidebar-accent/50 p-4">
         <div className="flex items-center gap-2 text-success">
           <span className="relative flex size-2">
             <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-75" />

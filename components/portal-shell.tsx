@@ -12,7 +12,7 @@ export function PortalShell({
 }) {
   return (
     <div className="flex min-h-screen bg-background">
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-border md:block">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 overflow-hidden border-r border-border md:block">
         <Sidebar />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">

@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { ProtectedRoute } from "@/app/protected-route"
 import { PortalShell } from "@/components/portal-shell"
-import { Card, CardContent } from "@/components/ui/card"
+import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dialog"
 import { useServices } from "@/lib/hooks"
 import { serviceAPI } from "@/lib/api"
-import { Plus, Clock, DollarSign, Tag, Stethoscope, Pencil, Trash2 } from "lucide-react"
+import { Plus, Clock, DollarSign, Tag, Stethoscope, Pencil, Brain, Users, Heart, Video } from "lucide-react"
 
 type ServiceRecord = {
   id: string
@@ -48,6 +48,15 @@ function ServicesPageContent() {
   const [actionError, setActionError] = useState<string | null>(null)
 
   const services = (data || []) as ServiceRecord[]
+
+  function getServiceIcon(service: ServiceRecord) {
+    const category = `${service.name} ${service.specialization || ""}`.toLowerCase()
+    if (/family|couple|group/.test(category)) return Users
+    if (/mindful|wellness|support/.test(category)) return Heart
+    if (/online|virtual|telehealth/.test(category)) return Video
+    if (/anxiety|trauma|cognitive|behavior|mental/.test(category)) return Brain
+    return Stethoscope
+  }
 
   async function toggle(service: {
     id: string
@@ -97,20 +106,26 @@ function ServicesPageContent() {
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {services.map((s) => (
+        {services.map((s) => {
+          const Icon = getServiceIcon(s)
+          return (
           <Card key={s.id} className="flex flex-col p-5">
             <div className="flex items-start justify-between">
-              <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <Stethoscope className="size-5" />
+              <div className="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                <Icon className="size-5" />
               </div>
               <Switch
                 checked={Boolean(s.isActive)}
+                aria-label={`${s.isActive ? "Deactivate" : "Activate"} ${s.name}`}
                 onCheckedChange={() => void toggle(s)}
               />
             </div>
             <h3 className="mt-3 font-semibold text-foreground">{s.name}</h3>
-            {!s.isActive ? <Badge variant="outline" className="mt-2 w-fit">Inactive</Badge> : null}
-            <p className="mt-1 flex-1 text-sm leading-relaxed text-muted-foreground">{s.description}</p>
+            <p className="mt-1 flex-1 text-sm leading-relaxed text-muted-foreground">
+              {s.description?.trim() && !["hello", "hello test"].includes(s.description.trim().toLowerCase())
+                ? s.description
+                : <span className="italic">No description yet</span>}
+            </p>
             <div className="mt-4 flex flex-wrap gap-3 border-t border-border pt-3 text-sm text-muted-foreground">
               <span className="flex items-center gap-1.5">
                 <Clock className="size-3.5" />
@@ -143,27 +158,10 @@ function ServicesPageContent() {
                   }
                 }}
               />
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={submitting || !s.isActive}
-                onClick={() => {
-                  if (!window.confirm(`Deactivate ${s.name}?`)) return
-                  setSubmitting(true)
-                  setActionError(null)
-                  void serviceAPI.delete(s.id)
-                    .then(() => refetch())
-                    .catch((err) => setActionError(err instanceof Error ? err.message : "Failed to deactivate service"))
-                    .finally(() => setSubmitting(false))
-                }}
-              >
-                <Trash2 className="size-3.5" />
-                Deactivate
-              </Button>
             </div>
           </Card>
-        ))}
+          )
+        })}
       </div>
     </PortalShell>
   )

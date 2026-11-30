@@ -18,7 +18,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Laptop, ShieldCheck, Loader2, Upload } from "lucide-react"
+import { Laptop, ShieldCheck, Loader2, Upload, X } from "lucide-react"
 import { useUploadProfilePhoto } from "@/lib/hooks"
 import { getPasswordValidationError } from "@/lib/password-policy"
 import { PasswordRequirements } from "@/components/password-requirements"
@@ -28,6 +28,7 @@ import {
   toMobileAvailability,
   type DayAvailability,
 } from "@/lib/availability"
+import { formatDisplayName, getNameInitials } from "@/lib/display"
 
 type ProfileForm = {
   name: string
@@ -37,6 +38,82 @@ type ProfileForm = {
   specializations: string
   profilePhoto: string
   bio: string
+}
+
+function SpecializationTagInput({
+  id,
+  value,
+  onChange,
+  disabled,
+}: {
+  id: string
+  value: string
+  onChange: (value: string) => void
+  disabled: boolean
+}) {
+  const [draft, setDraft] = useState("")
+  const tags = value.split(",").map((tag) => tag.trim()).filter(Boolean)
+
+  function addTag(candidate = draft) {
+    const tag = candidate.trim()
+    if (!tag || tags.some((existing) => existing.toLowerCase() === tag.toLowerCase())) {
+      setDraft("")
+      return
+    }
+    onChange([...tags, tag].join(", "))
+    setDraft("")
+  }
+
+  function removeTag(tagToRemove: string) {
+    onChange(tags.filter((tag) => tag !== tagToRemove).join(", "))
+  }
+
+  return (
+    <div className="flex min-h-10 flex-wrap items-center gap-2 rounded-lg border border-input bg-background p-2 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/50">
+      {tags.map((tag) => (
+        <span key={tag} className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs text-foreground">
+          {tag}
+          <button
+            type="button"
+            className="rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => removeTag(tag)}
+            disabled={disabled}
+            aria-label={`Remove ${tag}`}
+          >
+            <X className="size-3" />
+          </button>
+        </span>
+      ))}
+      <Input
+        id={id}
+        value={draft}
+        disabled={disabled}
+        placeholder="Add a specialization"
+        aria-label="Add a specialization"
+        className="h-7 min-w-40 flex-1 border-0 bg-transparent px-1 py-0 shadow-none focus-visible:ring-0"
+        onChange={(event) => {
+          if (event.target.value.includes(",")) {
+            const [newTag, ...rest] = event.target.value.split(",")
+            addTag(newTag)
+            setDraft(rest.join(",").trim())
+          } else {
+            setDraft(event.target.value)
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === ",") {
+            event.preventDefault()
+            addTag()
+          } else if (event.key === "Backspace" && !draft && tags.length) {
+            removeTag(tags[tags.length - 1])
+          }
+        }}
+        onBlur={() => {
+          if (draft.trim()) addTag()
+        }}
+      />
+    </div>
+  )
 }
 
 const defaultNotificationPreferences = {
@@ -321,13 +398,8 @@ function SettingsContent() {
     }
   }
 
-  const avatarName = profileForm.name || user?.displayName || "Therapist"
-  const avatarFallback = avatarName
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("") || "TH"
+  const avatarName = formatDisplayName(profileForm.name || user?.email || "Therapist")
+  const avatarFallback = getNameInitials(avatarName)
 
   return (
     <PortalShell title="Settings" subtitle="Manage your profile, availability, and security">
@@ -413,11 +485,11 @@ function SettingsContent() {
                   />
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="specializations">Specializations (comma-separated)</Label>
-                  <Input
+                  <Label htmlFor="specializations">Specializations</Label>
+                  <SpecializationTagInput
                     id="specializations"
                     value={profileForm.specializations}
-                    onChange={(e) => setProfileForm((prev) => ({ ...prev, specializations: e.target.value }))}
+                    onChange={(specializations) => setProfileForm((prev) => ({ ...prev, specializations }))}
                     disabled={loadingProfile || savingProfile}
                   />
                 </div>

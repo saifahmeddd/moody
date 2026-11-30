@@ -1,11 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { ProtectedRoute } from "@/app/protected-route"
 import { PortalShell } from "@/components/portal-shell"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
@@ -17,13 +16,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
   usePatients,
@@ -37,19 +29,18 @@ import {
 import {
   Sparkles,
   Zap,
-  Brain,
   AlertTriangle,
   CheckCircle,
-  Clock,
-  RefreshCw,
-  Copy,
   Download,
   Loader2,
+  FileUp,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Skeleton } from "@/components/ui/skeleton"
 import { normalizeTaskStatus, type TaskStatus } from "@/lib/task-status"
 import { getResolvedPatientName } from "@/lib/patient-mapping"
+import { formatDisplayName, humanizeEnum } from "@/lib/display"
+import { StatusBadge } from "@/components/status-badges"
 
 // ============================================================================
 // Type Definitions
@@ -79,41 +70,13 @@ interface Appointment {
   actionItemsExtractedAt?: string
 }
 
-interface MoodEntry {
-  id?: string
-  patientId?: string
-  score?: number
-  notes?: string
-  createdAt?: string
-}
-
-interface TaskResult {
-  taskId?: string
-  status?: string
-  result?: Record<string, any>
-  error?: string
-  progress?: number
-}
-
 // ============================================================================
 // Task Status Indicator
 // ============================================================================
 
 function TaskStatusIndicator({ status }: { status?: string }) {
-  const config: Record<TaskStatus, { label: string; color: string; icon: React.ReactNode }> = {
-    pending: { label: "Pending", color: "text-yellow-600", icon: <Clock className="size-4" /> },
-    processing: { label: "Processing", color: "text-blue-600", icon: <Loader2 className="size-4 animate-spin" /> },
-    completed: { label: "Completed", color: "text-green-600", icon: <CheckCircle className="size-4" /> },
-    failed: { label: "Failed", color: "text-red-600", icon: <AlertTriangle className="size-4" /> },
-  }
-
-  const s = config[normalizeTaskStatus(status)]
-  return (
-    <div className="flex items-center gap-2">
-      <span className={s.color}>{s.icon}</span>
-      <span className={`text-sm font-medium ${s.color}`}>{s.label}</span>
-    </div>
-  )
+  const taskStatus: TaskStatus = normalizeTaskStatus(status)
+  return <StatusBadge status={taskStatus} />
 }
 
 function renderClinicalMarkdown(summary: string) {
@@ -198,6 +161,7 @@ function NotesDocumentInput({
 }) {
   const { execute, loading, error } = useExtractNotesFile()
   const [filename, setFilename] = useState("")
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const handleFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -218,14 +182,30 @@ function NotesDocumentInput({
   return (
     <div className="space-y-3">
       <div className="space-y-2">
-        <Label htmlFor={`${id}-file`}>Upload Notes</Label>
-        <Input
+        <Label htmlFor={`${id}-file`}>Upload notes</Label>
+        <input
+          ref={fileInputRef}
           id={`${id}-file`}
           type="file"
           accept=".txt,.pdf,.docx,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           onChange={handleFile}
           disabled={loading}
+          className="sr-only"
         />
+        <div className="flex flex-col items-start gap-2 rounded-xl border border-dashed border-border bg-muted/40 p-4 sm:flex-row sm:items-center">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={loading}
+          >
+            <FileUp className="size-4" />
+            {filename ? "Choose another file" : "Choose a file"}
+          </Button>
+          <p aria-live="polite" className="min-w-0 text-sm text-muted-foreground">
+            {filename || "No file selected"}
+          </p>
+        </div>
         <p className="text-xs text-muted-foreground">
           {loading
             ? "Extracting text..."
@@ -278,7 +258,7 @@ function getPatientDisplayName(patient: Patient) {
     .filter(Boolean)
     .join(" ")
     .trim()
-  return fullName || patient.name?.trim() || patient.email?.trim() || "Unnamed patient"
+  return formatDisplayName(fullName || patient.name?.trim()) || patient.email?.trim() || "Unnamed patient"
 }
 
 // ============================================================================
@@ -704,7 +684,7 @@ function GenerateProgressReportTab({ patients }: { patients: Patient[] }) {
                   <div className="mb-4 flex flex-wrap gap-2">
                     {Object.entries(dataCoverage).map(([source, count]) => (
                       <Badge key={source} variant="secondary">
-                        {source.replaceAll("_", " ")}: {count}
+                        {humanizeEnum(source)}: {count}
                       </Badge>
                     ))}
                   </div>
@@ -773,7 +753,7 @@ function AIAssistantPageContent() {
         <Alert>
           <Sparkles className="size-4" />
           <AlertDescription>
-            All AI operations are powered by OpenRouter. Tasks run asynchronously and results are available in real-time.
+            AI-generated drafts. Review before saving. Tasks run asynchronously and results are available in real time.
           </AlertDescription>
         </Alert>
 
