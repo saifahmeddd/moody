@@ -1,25 +1,11 @@
-import { Lora, Outfit } from "next/font/google"
 import { AuthBrandPanel } from "@/components/auth/auth-brand-panel"
-
-const outfit = Outfit({
-  subsets: ["latin"],
-  variable: "--font-outfit",
-})
-
-const lora = Lora({
-  subsets: ["latin"],
-  variable: "--font-lora",
-})
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div
-      className={`${outfit.variable} ${lora.variable} min-h-screen w-full flex`}
-      style={{ fontFamily: "var(--font-outfit), sans-serif" }}
-    >
+    <div className="flex min-h-screen w-full">
       <AuthBrandPanel />
 
-      <div className="flex-1 flex items-center justify-center px-6 py-12 bg-white">
+      <div className="flex flex-1 items-center justify-center bg-background px-6 py-12">
         <div className="w-full max-w-[400px]">{children}</div>
       </div>
     </div>

@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { motion } from "motion/react"
 import { Eye, EyeOff, Heart, Shield } from "lucide-react"
 import {
   browserLocalPersistence,
@@ -14,9 +13,9 @@ import {
 } from "firebase/auth"
 import { auth } from "@/lib/firebase"
 import { terminatePortalSession } from "@/lib/auth-session"
-
-const BLUE = "#2d74ba"
-const BLUE_DARK = "#1e4a6e"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 
 export default function LoginPage() {
   const router = useRouter()
@@ -24,7 +23,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(false)
-  const [mounted, setMounted] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [sessionCleared, setSessionCleared] = useState(false)
@@ -36,7 +34,6 @@ export default function LoginPage() {
       await terminatePortalSession()
       if (!cancelled) {
         setSessionCleared(true)
-        setMounted(true)
       }
     }
 
@@ -132,88 +129,48 @@ export default function LoginPage() {
       <div className="flex min-h-[320px] flex-col items-center justify-center space-y-3 text-center">
         <div
           className="size-8 animate-spin rounded-full border-2 border-t-transparent"
-          style={{ borderColor: `${BLUE} transparent transparent transparent` }}
+          style={{ borderColor: "var(--primary) transparent transparent transparent" }}
         />
-        <p className="text-sm text-gray-500">Ending your previous session...</p>
+        <p className="text-sm text-muted-foreground">Ending your previous session...</p>
       </div>
     )
   }
 
   return (
-    <motion.div
-      className="w-full"
-      initial={{ opacity: 0, y: 24 }}
-      animate={{ opacity: mounted ? 1 : 0, y: mounted ? 0 : 24 }}
-      transition={{ duration: 0.8, delay: 0.15, ease: "easeOut" }}
-    >
-      <div className="lg:hidden flex items-center gap-2.5 mb-10">
-        <div
-          className="w-8 h-8 rounded-full flex items-center justify-center"
-          style={{ background: BLUE }}
-        >
+    <div className="w-full">
+      <div className="mb-10 flex items-center gap-2.5 lg:hidden">
+        <div className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
           <Heart size={15} className="text-white" />
         </div>
-        <span
-          className="font-semibold text-base"
-          style={{ fontFamily: "var(--font-lora), serif", color: "#1a2535" }}
-        >
-          Moody
-        </span>
+        <span className="text-base font-semibold text-foreground">Moody</span>
       </div>
 
       <div className="mb-8">
-        <motion.p
-          className="text-xs font-medium tracking-widest uppercase mb-2"
-          style={{ color: BLUE, letterSpacing: "0.18em" }}
-          initial={{ opacity: 0, x: -8 }}
-          animate={{ opacity: mounted ? 1 : 0, x: mounted ? 0 : -8 }}
-          transition={{ duration: 0.6, delay: 0.3 }}
-        >
+        <p className="mb-2 text-xs font-medium uppercase tracking-widest text-primary">
           Welcome back
-        </motion.p>
-        <motion.h2
-          style={{
-            fontFamily: "var(--font-lora), serif",
-            fontSize: "clamp(1.6rem, 3vw, 2rem)",
-            color: "#1a2535",
-            fontWeight: 500,
-            lineHeight: 1.3,
-          }}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: mounted ? 1 : 0 }}
-          transition={{ duration: 0.7, delay: 0.4 }}
-        >
+        </p>
+        <h2 className="text-3xl font-semibold leading-tight text-foreground">
           Sign in to your
           <br />
-          <em style={{ fontStyle: "italic", color: BLUE }}>clinical dashboard</em>
-        </motion.h2>
-        <p className="text-sm text-gray-500 mt-2 font-light">
+          clinical dashboard
+        </h2>
+        <p className="mt-2 text-sm text-muted-foreground">
           Access your dashboard and patient insights.
         </p>
       </div>
 
-      <div className="flex items-center gap-3 mb-7">
-        <div className="h-px flex-1" style={{ background: "rgba(45,116,186,0.15)" }} />
-        <div className="w-1.5 h-1.5 rounded-full" style={{ background: "rgba(45,116,186,0.3)" }} />
-        <div className="h-px flex-1" style={{ background: "rgba(45,116,186,0.15)" }} />
-      </div>
-
       {error && (
-        <div className="mb-5 rounded-xl bg-red-50 border border-red-100 p-3 text-sm text-red-600">
+        <div role="alert" className="mb-5 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
           {error}
         </div>
       )}
 
       <form className="space-y-5" onSubmit={handleSubmit}>
         <div>
-          <label
-            htmlFor="email"
-            className="block text-xs font-medium mb-1.5 tracking-wide"
-            style={{ color: "#6b7280", letterSpacing: "0.06em" }}
-          >
+          <Label htmlFor="email" className="mb-1.5">
             Email address
-          </label>
-          <input
+          </Label>
+          <Input
             id="email"
             name="email"
             type="email"
@@ -221,44 +178,23 @@ export default function LoginPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@clinic.com"
-            className="w-full rounded-xl px-4 py-3 text-sm outline-none transition-all duration-200"
-            style={{
-              background: "#f3f4f6",
-              border: "1.5px solid transparent",
-              color: "#1a2535",
-            }}
-            onFocus={(e) => {
-              e.currentTarget.style.borderColor = BLUE
-              e.currentTarget.style.background = "#fff"
-              e.currentTarget.style.boxShadow = "0 0 0 4px rgba(45,116,186,0.1)"
-            }}
-            onBlur={(e) => {
-              e.currentTarget.style.borderColor = "transparent"
-              e.currentTarget.style.background = "#f3f4f6"
-              e.currentTarget.style.boxShadow = "none"
-            }}
           />
         </div>
 
         <div>
           <div className="flex justify-between items-center mb-1.5">
-            <label
-              htmlFor="password"
-              className="text-xs font-medium tracking-wide"
-              style={{ color: "#6b7280", letterSpacing: "0.06em" }}
-            >
+            <Label htmlFor="password">
               Password
-            </label>
+            </Label>
             <Link
               href="/forgot-password"
-              className="text-xs transition-opacity hover:opacity-70"
-              style={{ color: BLUE }}
+              className="text-xs text-primary underline-offset-4 hover:underline"
             >
               Forgot password?
             </Link>
           </div>
           <div className="relative">
-            <input
+            <Input
               id="password"
               name="password"
               type={showPassword ? "text" : "password"}
@@ -266,27 +202,11 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter your password"
-              className="w-full rounded-xl px-4 py-3 pr-11 text-sm outline-none transition-all duration-200"
-              style={{
-                background: "#f3f4f6",
-                border: "1.5px solid transparent",
-                color: "#1a2535",
-              }}
-              onFocus={(e) => {
-                e.currentTarget.style.borderColor = BLUE
-                e.currentTarget.style.background = "#fff"
-                e.currentTarget.style.boxShadow = "0 0 0 4px rgba(45,116,186,0.1)"
-              }}
-              onBlur={(e) => {
-                e.currentTarget.style.borderColor = "transparent"
-                e.currentTarget.style.background = "#f3f4f6"
-                e.currentTarget.style.boxShadow = "none"
-              }}
+              className="pr-11"
             />
             <button
               type="button"
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 rounded-md transition-opacity hover:opacity-60"
-              style={{ color: "#9ca3af" }}
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => setShowPassword((s) => !s)}
               aria-label={showPassword ? "Hide password" : "Show password"}
             >
@@ -299,84 +219,38 @@ export default function LoginPage() {
           <button
             type="button"
             onClick={() => setRemember((r) => !r)}
-            className="relative rounded-full transition-colors duration-300 shrink-0"
-            style={{
-              background: remember ? BLUE : "#d1d5db",
-              height: "22px",
-              width: "40px",
-            }}
+            className={`relative h-[22px] w-10 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${remember ? "bg-primary" : "bg-input"}`}
             aria-pressed={remember}
             aria-label="Remember this device"
           >
-            <motion.div
-              className="absolute top-0.5 rounded-full bg-white shadow-sm"
-              style={{ width: "18px", height: "18px" }}
-              animate={{ x: remember ? 19 : 2 }}
-              transition={{ type: "spring", stiffness: 500, damping: 30 }}
-            />
+            <span className={`absolute top-0.5 size-[18px] rounded-full bg-white transition-transform ${remember ? "translate-x-[19px]" : "translate-x-0.5"}`} />
           </button>
-          <span className="text-sm text-gray-500">Remember this device</span>
+          <span className="text-sm text-muted-foreground">Remember this device</span>
         </div>
 
-        <motion.button
+        <Button
           type="submit"
           disabled={loading}
-          className="w-full rounded-xl py-3.5 text-sm font-medium text-white relative overflow-hidden disabled:opacity-70"
-          style={{
-            background: `linear-gradient(135deg, ${BLUE_DARK} 0%, ${BLUE} 100%)`,
-            boxShadow: "0 4px 20px rgba(45,116,186,0.4)",
-          }}
-          whileHover={loading ? undefined : { scale: 1.01, boxShadow: "0 6px 28px rgba(45,116,186,0.5)" }}
-          whileTap={loading ? undefined : { scale: 0.985 }}
-          transition={{ duration: 0.18 }}
+          className="h-11 w-full"
         >
-          <span style={{ letterSpacing: "0.03em" }}>
-            {loading ? "Signing in..." : "Sign in"}
-          </span>
-          {!loading && (
-            <motion.div
-              className="absolute inset-0 pointer-events-none"
-              style={{
-                background:
-                  "linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.15) 50%, transparent 60%)",
-              }}
-              animate={{ x: ["-100%", "200%"] }}
-              transition={{
-                duration: 2.4,
-                repeat: Infinity,
-                repeatDelay: 1.8,
-                ease: "easeInOut",
-              }}
-            />
-          )}
-        </motion.button>
+          {loading ? "Signing in..." : "Sign in"}
+        </Button>
       </form>
 
-      <motion.p
-        className="text-center text-sm mt-7 text-gray-500"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: mounted ? 1 : 0 }}
-        transition={{ duration: 0.7, delay: 0.8 }}
-      >
+      <p className="mt-7 text-center text-sm text-muted-foreground">
         New to Moody?{" "}
         <Link
           href="/register"
-          className="font-medium underline underline-offset-2 transition-opacity hover:opacity-70"
-          style={{ color: BLUE }}
+          className="font-medium text-primary underline underline-offset-2"
         >
           Apply as a therapist
         </Link>
-      </motion.p>
+      </p>
 
-      <motion.div
-        className="mt-10 flex items-center justify-center gap-2"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: mounted ? 0.5 : 0 }}
-        transition={{ duration: 0.8, delay: 1.1 }}
-      >
-        <Shield size={12} className="text-gray-400" />
-        <p className="text-xs text-gray-400">HIPAA compliant &middot; End-to-end encrypted</p>
-      </motion.div>
-    </motion.div>
+      <div className="mt-10 flex items-center justify-center gap-2 text-muted-foreground">
+        <Shield size={12} />
+        <p className="text-xs text-foreground/80">HIPAA compliant &middot; End-to-end encrypted</p>
+      </div>
+    </div>
   )
 }
