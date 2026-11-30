@@ -1,6 +1,6 @@
 "use client"
 
-import { FormEvent, useEffect, useState } from "react"
+import { FormEvent, useEffect, useRef, useState } from "react"
 import {
   EmailAuthProvider,
   reauthenticateWithCredential,
@@ -29,16 +29,7 @@ import {
   type DayAvailability,
 } from "@/lib/availability"
 import { formatDisplayName, getNameInitials } from "@/lib/display"
-
-type ProfileForm = {
-  name: string
-  email: string
-  licenseNumber: string
-  qualifications: string
-  specializations: string
-  profilePhoto: string
-  bio: string
-}
+import { getChangedProfileFields, type ProfileForm } from "@/lib/profile-update"
 
 function SpecializationTagInput({
   id,
@@ -133,6 +124,16 @@ export default function SettingsPage() {
   )
 }
 
+const emptyProfileForm: ProfileForm = {
+  name: "",
+  email: "",
+  licenseNumber: "",
+  qualifications: "",
+  specializations: "",
+  profilePhoto: "",
+  bio: "",
+}
+
 function SettingsContent() {
   const { user } = useAuth()
   const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
@@ -143,15 +144,8 @@ function SettingsContent() {
   const [saveMessage, setSaveMessage] = useState<string | null>(null)
   const [availabilityMessage, setAvailabilityMessage] = useState<string | null>(null)
   const [preferencesMessage, setPreferencesMessage] = useState<string | null>(null)
-  const [profileForm, setProfileForm] = useState<ProfileForm>({
-    name: "",
-    email: "",
-    licenseNumber: "",
-    qualifications: "",
-    specializations: "",
-    profilePhoto: "",
-    bio: "",
-  })
+  const [profileForm, setProfileForm] = useState<ProfileForm>(emptyProfileForm)
+  const initialProfile = useRef<ProfileForm | null>(null)
   const [availability, setAvailability] = useState<DayAvailability[]>(defaultWeeklyAvailability())
   const [notificationPreferences, setNotificationPreferences] = useState(defaultNotificationPreferences)
   const [currentPassword, setCurrentPassword] = useState("")
@@ -192,7 +186,7 @@ function SettingsContent() {
           ? data.specializations.join(", ")
           : ""
 
-        setProfileForm({
+        const loadedProfile: ProfileForm = {
           name: (data.name as string) || user.displayName || "",
           email: (data.email as string) || user.email || "",
           licenseNumber: (data.licenseNumber as string) || "",
@@ -200,7 +194,9 @@ function SettingsContent() {
           specializations,
           profilePhoto: (data.profilePhoto as string) || user.photoURL || "",
           bio: (data.bio as string) || "",
-        })
+        }
+        initialProfile.current = loadedProfile
+        setProfileForm(loadedProfile)
 
         setAvailability(fromStoredAvailability(data.availability))
         setNotificationPreferences({
@@ -230,10 +226,15 @@ function SettingsContent() {
     setSaveMessage(null)
 
     try {
-      const specializations = profileForm.specializations
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean)
+      const changes = getChangedProfileFields(
+        initialProfile.current ?? profileForm,
+        profileForm,
+      )
+      if (Object.keys(changes).length === 0) {
+        setSaveMessage("No changes to save.")
+        return
+      }
+
       const idToken = await user.getIdToken()
 
       const response = await fetch(`${apiBaseUrl}/api/auth/profile`, {
@@ -242,21 +243,14 @@ function SettingsContent() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${idToken}`,
         },
-        body: JSON.stringify({
-          name: profileForm.name.trim(),
-          email: profileForm.email.trim(),
-          licenseNumber: profileForm.licenseNumber.trim(),
-          qualifications: profileForm.qualifications.trim(),
-          specializations,
-          profilePhoto: profileForm.profilePhoto.trim(),
-          bio: profileForm.bio.trim(),
-        }),
+        body: JSON.stringify(changes),
       })
 
       if (!response.ok) {
         throw new Error("Failed to save profile")
       }
 
+      initialProfile.current = profileForm
       setSaveMessage("Profile saved successfully.")
     } catch {
       setSaveMessage("Failed to save profile. Please try again.")
@@ -283,6 +277,10 @@ function SettingsContent() {
       })
       if (!response.ok) throw new Error("Failed to save profile photo")
       setProfileForm((prev) => ({ ...prev, profilePhoto }))
+      initialProfile.current = {
+        ...(initialProfile.current ?? emptyProfileForm),
+        profilePhoto,
+      }
       setSaveMessage("Profile photo updated successfully.")
     } catch (err) {
       setSaveMessage(err instanceof Error ? err.message : "Failed to update profile photo.")
