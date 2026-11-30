@@ -4,17 +4,19 @@ import Link from "next/link"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { RiskBadge } from "@/components/status-badges"
+import { RiskBadge, StatusBadge } from "@/components/status-badges"
 import { usePatients } from "@/lib/hooks"
 import { ChevronRight, AlertTriangle } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
+import { EmptyState } from "@/components/empty-state"
+import { formatDisplayName, getInitials } from "@/lib/display"
 
 const riskOrder = { critical: 0, high: 1, medium: 2, low: 3 }
 
 export function RiskQueue() {
   const { data: patients, loading, error } = usePatients()
 
-  const sorted = (patients || [])
+  const sorted = [...(patients || [])]
     .sort((a: any, b: any) => {
       const aRiskScore = riskOrder[a.riskLevel as keyof typeof riskOrder] ?? 4
       const bRiskScore = riskOrder[b.riskLevel as keyof typeof riskOrder] ?? 4
@@ -42,7 +44,9 @@ export function RiskQueue() {
         <div>
           <CardTitle className="text-base">Patient Risk Priority Queue</CardTitle>
           <p className="mt-1 text-sm text-muted-foreground">
-            Sorted by risk level — critical patients first
+            {sorted.length > 0 && sorted.every((patient: any) => patient.riskLevel === "low")
+              ? "All patients are currently low risk"
+              : "Sorted by risk level — critical patients first"}
           </p>
         </div>
         <Link href="/patients">
@@ -72,9 +76,11 @@ export function RiskQueue() {
               <span>Failed to load patients</span>
             </div>
           ) : sorted.length === 0 ? (
-            <div className="px-6 py-8 text-center text-sm text-muted-foreground">
-              No patients yet
-            </div>
+            <EmptyState
+              icon={AlertTriangle}
+              title="No patients yet"
+              description="Patients added to your care will appear in this priority queue."
+            />
           ) : (
             sorted.map((p: any) => (
               <Link
@@ -88,11 +94,11 @@ export function RiskQueue() {
                       src={p.profilePhoto || "/placeholder.svg"}
                       alt={`${p.firstName} ${p.lastName}`}
                     />
-                    <AvatarFallback>{p.firstName?.charAt(0)}</AvatarFallback>
+                    <AvatarFallback>{getInitials(p.firstName, p.lastName)}</AvatarFallback>
                   </Avatar>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-foreground">
-                      {`${p.firstName} ${p.lastName}`}
+                      {formatDisplayName(`${p.firstName || ""} ${p.lastName || ""}`) || p.email || "Unnamed patient"}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
                       {p.email}
@@ -103,15 +109,7 @@ export function RiskQueue() {
                   <RiskBadge level={p.riskLevel || "low"} />
                 </div>
                 <div className="hidden text-sm text-muted-foreground md:block">
-                  {p.status === "active" ? (
-                    <span className="rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-700">
-                      Active
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700">
-                      {p.status}
-                    </span>
-                  )}
+                  <StatusBadge status={p.status} />
                 </div>
                 <div className="hidden justify-end md:flex">
                   <Button

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo, useEffect } from "react"
+import { useState, useEffect } from "react"
 import { ProtectedRoute } from "@/app/protected-route"
 import { PortalShell } from "@/components/portal-shell"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
@@ -17,7 +17,6 @@ import {
 import {
   Calendar,
   Clock,
-  AlertCircle,
   CheckCircle,
   XCircle,
   Plus,
@@ -48,6 +47,9 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { StatusBadge } from "@/components/status-badges"
+import { EmptyState } from "@/components/empty-state"
+import { formatDisplayName, getInitials, getNameInitials } from "@/lib/display"
 import {
   getResolvedPatientName,
   resolvePortalPatientId,
@@ -116,22 +118,14 @@ function resolvePatientName(apt: Appointment, patients: Patient[]): string {
 // Status Badge Component
 // ============================================================================
 
-const STATUS_CONFIG: Record<string, { label: string; color: string; bgColor: string }> = {
-  pending: { label: "Pending", color: "text-yellow-600", bgColor: "bg-yellow-50 border-yellow-200" },
-  confirmed: { label: "Confirmed", color: "text-blue-600", bgColor: "bg-blue-50 border-blue-200" },
-  completed: { label: "Completed", color: "text-green-600", bgColor: "bg-green-50 border-green-200" },
-  cancelled: { label: "Cancelled", color: "text-red-600", bgColor: "bg-red-50 border-red-200" },
-  rescheduled: { label: "Rescheduled", color: "text-purple-600", bgColor: "bg-purple-50 border-purple-200" },
-  no_show: { label: "No Show", color: "text-red-700", bgColor: "bg-red-100 border-red-300" },
-}
-
-function StatusBadge({ status }: { status?: string }) {
-  const config = STATUS_CONFIG[status || "pending"]
-  return (
-    <Badge variant="outline" className={`border ${config.bgColor} ${config.color}`}>
-      {config.label}
-    </Badge>
-  )
+function getConflictingAppointmentTimes(appointments: Appointment[]) {
+  const counts = new Map<number, number>()
+  for (const appointment of appointments) {
+    if (!appointment.scheduledAt) continue
+    const time = new Date(appointment.scheduledAt).getTime()
+    if (!Number.isNaN(time)) counts.set(time, (counts.get(time) || 0) + 1)
+  }
+  return new Set([...counts].filter(([, count]) => count > 1).map(([time]) => time))
 }
 
 // ============================================================================
@@ -157,6 +151,7 @@ function AppointmentListView({
 
   /** Resolve patient name from portal roster or appointment snapshot. */
   const getPatientName = (apt: Appointment): string => resolvePatientName(apt, patients)
+  const conflictingTimes = getConflictingAppointmentTimes(appointments)
 
   const formatDateTime = (date?: string | Date): { date: string; time: string } => {
     if (!date) return { date: "", time: "" }
@@ -199,9 +194,12 @@ function AppointmentListView({
     <div className="space-y-3">
       {paginatedAppointments.map((apt) => {
         const { date, time } = formatDateTime(apt.scheduledAt)
-        const patientName = getPatientName(apt)
+        const patientName = formatDisplayName(getPatientName(apt))
         const isMobileRequest = apt.source === "mobile"
         const portalPatientId = resolvePortalPatientId(apt, patients)
+        const hasTimeConflict = apt.scheduledAt
+          ? conflictingTimes.has(new Date(apt.scheduledAt).getTime())
+          : false
 
         return (
           <Card
@@ -209,16 +207,17 @@ function AppointmentListView({
             className="cursor-pointer transition-colors hover:bg-muted/50"
             onClick={() => onSelectAppointment(apt)}
           >
-            <CardContent className="pt-6">
+            <CardContent className="pt-3">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-2 flex-wrap">
                     <h3 className="font-semibold">{patientName}</h3>
                     <StatusBadge status={apt.status} />
-                    {isMobileRequest && (
+                    {hasTimeConflict && <StatusBadge status="critical" label="Time conflict" />}
+                    {isMobileRequest && !hasTimeConflict && (
                       <Badge
                         variant="outline"
-                        className="border border-violet-200 bg-violet-50 text-violet-700 text-xs"
+                        className="border-border bg-muted text-muted-foreground text-xs"
                       >
                         Patient Request
                       </Badge>
@@ -231,7 +230,7 @@ function AppointmentListView({
                     </div>
                     <div className="flex items-center gap-2">
                       <Clock className="size-4" />
-                      {time} • {apt.duration} mins
+                      {time} • {apt.duration || 60} min
                     </div>
                     {apt.type && <p>Type: {apt.type}</p>}
                     {apt.notes && <p className="line-clamp-1">Notes: {apt.notes}</p>}
@@ -243,7 +242,7 @@ function AppointmentListView({
                       href={`/patients/${portalPatientId}`}
                       onClick={(event) => event.stopPropagation()}
                     >
-                      <Button size="sm" variant="outline" title="Open patient profile">
+                      <Button size="sm" variant="outline" title="Open patient profile" aria-label="Open patient profile">
                         <User className="size-4" />
                       </Button>
                     </Link>
@@ -252,6 +251,7 @@ function AppointmentListView({
                       size="sm"
                       variant="outline"
                       title="Accept the request to add this patient to your roster"
+                      aria-label="Review patient request"
                       onClick={(event) => {
                         event.stopPropagation()
                         onSelectAppointment(apt)
@@ -310,6 +310,7 @@ function AppointmentWeekView({
   patients: Patient[]
   onSelectAppointment: (apt: Appointment) => void
 }) {
+  const conflictingTimes = getConflictingAppointmentTimes(appointments)
   const today = new Date()
   const startOfWeek = new Date(today)
   startOfWeek.setDate(today.getDate() - today.getDay())
@@ -326,12 +327,10 @@ function AppointmentWeekView({
       (p) => p.id === portalId || p.firebaseUid === apt.patientId,
     )
     if (patient) {
-      const first = (patient.firstName || "")[0] ?? ""
-      const last = (patient.lastName || "")[0] ?? ""
-      return first + last || "?"
+      return getInitials(patient.firstName, patient.lastName)
     }
     const full = apt.patientName
-    if (full) return `${full[0] ?? ""}${full.split(" ")[1]?.[0] ?? ""}`.toUpperCase() || "?"
+    if (full) return getNameInitials(full)
     return "?"
   }
 
@@ -349,7 +348,7 @@ function AppointmentWeekView({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-7 gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
         {weekDays.map((date) => {
           const dayAppts = appointmentsForDay(date)
           const isToday =
@@ -373,9 +372,14 @@ function AppointmentWeekView({
                 {dayAppts.map((apt) => (
                   <div
                     key={apt.id}
-                    className="cursor-pointer rounded bg-blue-100 p-1 text-xs font-medium text-blue-900 hover:bg-blue-200 transition-colors"
+                    className="cursor-pointer rounded-md border border-border bg-muted p-2 text-xs font-medium text-foreground hover:bg-accent transition-colors"
                     onClick={() => onSelectAppointment(apt)}
                   >
+                    {apt.scheduledAt && conflictingTimes.has(new Date(apt.scheduledAt).getTime()) && (
+                      <span className="mb-1 flex items-center gap-1 font-semibold text-destructive">
+                        <AlertTriangle className="size-3" /> Time conflict
+                      </span>
+                    )}
                     {new Date(apt.scheduledAt!).toLocaleTimeString("en-US", {
                       hour: "2-digit",
                       minute: "2-digit",
@@ -489,7 +493,7 @@ function CreateAppointmentDialog({
               <SelectContent>
                 {patients.map((p) => (
                   <SelectItem key={p.id} value={p.id || ""}>
-                    {p.firstName} {p.lastName}
+                    {formatDisplayName(`${p.firstName || ""} ${p.lastName || ""}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -706,7 +710,7 @@ function AppointmentActionsDialog({
             {isMobileRequest && appointment.patientName && (
               <p>
                 <span className="font-medium text-foreground">From:</span>{" "}
-                {appointment.patientName}
+                {formatDisplayName(appointment.patientName)}
                 {appointment.patientEmail && (
                   <span> ({appointment.patientEmail})</span>
                 )}
@@ -902,6 +906,15 @@ function AppointmentsPageContent() {
 
   const appointmentsList = (appointments as Appointment[]) || []
   const patientsList = (patients as Patient[]) || []
+  const futureAppointments = appointmentsList
+    .filter((appointment) =>
+      appointment.scheduledAt &&
+      new Date(appointment.scheduledAt) > new Date() &&
+      ["pending", "confirmed", "rescheduled"].includes(appointment.status || ""),
+    )
+    .sort((a, b) =>
+      new Date(a.scheduledAt || 0).getTime() - new Date(b.scheduledAt || 0).getTime(),
+    )
 
   return (
     <PortalShell
@@ -921,8 +934,9 @@ function AppointmentsPageContent() {
           <div className="flex items-center gap-2 rounded-lg border border-border p-0.5">
             <button
               onClick={() => setView("list")}
+              aria-pressed={view === "list"}
               className={cn(
-                "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                "rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                 view === "list"
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground"
@@ -932,8 +946,9 @@ function AppointmentsPageContent() {
             </button>
             <button
               onClick={() => setView("week")}
+              aria-pressed={view === "week"}
               className={cn(
-                "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                "rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                 view === "week"
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground"
@@ -998,35 +1013,20 @@ function AppointmentsPageContent() {
               <CardHeader>
                 <CardTitle className="text-base">Appointment Stats</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="rounded-lg bg-muted p-3">
-                  <p className="text-sm text-muted-foreground">Total Appointments</p>
-                  <p className="text-2xl font-bold">{appointmentsList.length}</p>
-                </div>
-                {appointmentsList.filter((a) => a.source === "mobile" && a.status === "pending").length > 0 && (
-                  <div className="rounded-lg bg-violet-50 border border-violet-200 p-3">
-                    <p className="text-sm text-violet-900 font-medium flex items-center gap-1">
-                      <AlertCircle className="size-3.5" />
-                      Patient Requests:{" "}
-                      {appointmentsList.filter((a) => a.source === "mobile" && a.status === "pending").length}
-                    </p>
-                  </div>
-                )}
-                <div className="rounded-lg bg-yellow-50 border border-yellow-200 p-3">
-                  <p className="text-sm text-yellow-900 font-medium">
-                    Pending: {appointmentsList.filter((a) => a.status === "pending").length}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-blue-50 border border-blue-200 p-3">
-                  <p className="text-sm text-blue-900 font-medium">
-                    Confirmed: {appointmentsList.filter((a) => a.status === "confirmed").length}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-green-50 border border-green-200 p-3">
-                  <p className="text-sm text-green-900 font-medium">
-                    Completed: {appointmentsList.filter((a) => a.status === "completed").length}
-                  </p>
-                </div>
+              <CardContent>
+                <dl className="divide-y divide-border">
+                  {[
+                    ["Total", appointmentsList.length],
+                    ["Pending", appointmentsList.filter((a) => a.status === "pending").length],
+                    ["Confirmed", appointmentsList.filter((a) => a.status === "confirmed").length],
+                    ["Completed", appointmentsList.filter((a) => a.status === "completed").length],
+                  ].map(([label, count]) => (
+                    <div key={label} className="flex items-center justify-between py-2.5 text-sm">
+                      <dt className="text-muted-foreground">{label}</dt>
+                      <dd className="font-medium tabular-nums text-foreground">{count}</dd>
+                    </div>
+                  ))}
+                </dl>
               </CardContent>
             </Card>
 
@@ -1038,8 +1038,7 @@ function AppointmentsPageContent() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
-                {appointmentsList
-                  .filter((a) => a.status === "confirmed")
+                {futureAppointments
                   .slice(0, 3)
                   .map((apt) => {
                     const dateStr = new Date(apt.scheduledAt || "").toLocaleDateString("en-US", {
@@ -1065,10 +1064,12 @@ function AppointmentsPageContent() {
                       </div>
                     )
                   })}
-                {appointmentsList.filter((a) => a.status === "confirmed").length === 0 && (
-                  <p className="text-xs text-muted-foreground text-center py-4">
-                    No confirmed appointments
-                  </p>
+                {futureAppointments.length === 0 && (
+                  <EmptyState
+                    icon={Clock}
+                    title="No upcoming appointments"
+                    description="Scheduled appointments will appear here."
+                  />
                 )}
               </CardContent>
             </Card>

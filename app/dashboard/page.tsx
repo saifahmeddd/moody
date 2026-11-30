@@ -12,17 +12,45 @@ import {
   usePatients,
   useAppointments,
   useRiskAlerts,
-  useMoodEntries,
 } from "@/lib/hooks"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useState, useMemo } from "react"
+import { useState, useMemo, useEffect } from "react"
+import { formatDisplayName } from "@/lib/display"
 
 function DashboardContent() {
   const { user } = useAuth()
+  const [profileName, setProfileName] = useState("")
   const { data: patients, loading: patientsLoading } = usePatients()
   const { data: appointments, loading: appointmentsLoading } = useAppointments()
   const { data: alerts, loading: alertsLoading } = useRiskAlerts()
-  const { data: moodEntries, loading: moodLoading } = useMoodEntries(null)
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadProfileName() {
+      if (!user) {
+        setProfileName("")
+        return
+      }
+
+      try {
+        const idToken = await user.getIdToken()
+        const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+        const response = await fetch(`${apiBase}/api/auth/profile`, {
+          headers: { Authorization: `Bearer ${idToken}` },
+        })
+        if (!response.ok) throw new Error("Failed to load profile")
+        const result = await response.json()
+        if (!cancelled) setProfileName(result?.profile?.name || "")
+      } catch (error) {
+        console.error("Failed to load therapist profile name:", error)
+      }
+    }
+
+    void loadProfileName()
+    return () => {
+      cancelled = true
+    }
+  }, [user])
 
   // Calculate statistics
   const stats = useMemo(() => {
@@ -65,7 +93,9 @@ function DashboardContent() {
     }
   }, [patients, appointments, alerts])
 
-  const displayName = user?.displayName?.trim() || user?.email?.split("@")[0] || "Therapist"
+  const displayName = formatDisplayName(
+    profileName || user?.email || "Therapist",
+  )
 
   const StatCardSkeleton = () => (
     <div className="space-y-3 rounded-lg border p-4">

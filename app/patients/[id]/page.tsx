@@ -12,7 +12,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { RiskBadge } from "@/components/status-badges"
+import { RiskBadge, StatusBadge } from "@/components/status-badges"
+import { formatDisplayName, getInitials } from "@/lib/display"
 import {
   usePatient,
   useAppointments,
@@ -70,12 +71,11 @@ function getPatientStatusLabel(status?: string) {
 
 function getPatientDisplayName(patient?: any) {
   const name = `${patient?.firstName || ""} ${patient?.lastName || ""}`.trim()
-  return name || patient?.email || "Unnamed patient"
+  return formatDisplayName(name) || patient?.email || "Unnamed patient"
 }
 
 function getPatientInitials(patient?: any) {
-  const initials = `${patient?.firstName?.charAt(0) || ""}${patient?.lastName?.charAt(0) || ""}`.toUpperCase()
-  return initials || "P"
+  return getInitials(patient?.firstName, patient?.lastName)
 }
 
 function formatPatientDate(value?: string) {
@@ -665,9 +665,7 @@ function PatientDetailContent() {
                             </div>
 
                             <div>
-                              <span className="text-xs font-medium rounded px-2 py-1 bg-blue-100 text-blue-700">
-                                {apt.status}
-                              </span>
+                              <StatusBadge status={apt.status} />
                             </div>
                           </div>
                         ))}

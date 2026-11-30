@@ -9,7 +9,8 @@ import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { RiskBadge } from "@/components/status-badges"
+import { RiskBadge, StatusBadge } from "@/components/status-badges"
+import { formatDisplayName, getInitials } from "@/lib/display"
 import {
   Select,
   SelectContent,
@@ -196,42 +197,48 @@ function PatientsContent() {
               className="pl-9"
             />
           </div>
-          <div className="flex gap-2">
-            <Select value={riskFilter} onValueChange={(v) => {
-              if (!v) return
-              setRiskFilter(v)
-              setCurrentPage(1)
-            }}>
-              <SelectTrigger className="w-32">
-                <SelectValue placeholder="Risk" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Risk</SelectItem>
-                <SelectItem value="critical">Critical</SelectItem>
-                <SelectItem value="high">High</SelectItem>
-                <SelectItem value="medium">Medium</SelectItem>
-                <SelectItem value="low">Low</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select
-              value={statusFilter}
-              onValueChange={(v) => {
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="risk-filter" className="text-xs text-muted-foreground">Risk level</Label>
+              <Select value={riskFilter} onValueChange={(v) => {
                 if (!v) return
-                setStatusFilter(v)
+                setRiskFilter(v)
                 setCurrentPage(1)
-              }}
-            >
-              <SelectTrigger className="w-32">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="pending_intake">Pending Intake</SelectItem>
-                <SelectItem value="inactive">Inactive</SelectItem>
-                <SelectItem value="discharged">Discharged</SelectItem>
-              </SelectContent>
-            </Select>
+              }}>
+                <SelectTrigger id="risk-filter" className="w-36">
+                  <SelectValue placeholder="All risk levels" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All risk levels</SelectItem>
+                  <SelectItem value="critical">Critical</SelectItem>
+                  <SelectItem value="high">High</SelectItem>
+                  <SelectItem value="medium">Medium</SelectItem>
+                  <SelectItem value="low">Low</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="status-filter" className="text-xs text-muted-foreground">Status</Label>
+              <Select
+                value={statusFilter}
+                onValueChange={(v) => {
+                  if (!v) return
+                  setStatusFilter(v)
+                  setCurrentPage(1)
+                }}
+              >
+                <SelectTrigger id="status-filter" className="w-36">
+                  <SelectValue placeholder="All statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All statuses</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="pending_intake">Pending intake</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
+                  <SelectItem value="discharged">Discharged</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <Dialog open={isNewPatientOpen} onOpenChange={setIsNewPatientOpen}>
               <DialogTrigger
                 render={
@@ -368,13 +375,13 @@ function PatientsContent() {
                         alt={`${p.firstName || ""} ${p.lastName || ""}`.trim() || p.email || "Unnamed patient"}
                       />
                       <AvatarFallback>
-                        {`${p.firstName?.charAt(0) || ""}${p.lastName?.charAt(0) || ""}`.toUpperCase() || "P"}
+                        {getInitials(p.firstName, p.lastName)}
                       </AvatarFallback>
                     </Avatar>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <p className="truncate font-semibold text-foreground">
-                          {`${p.firstName || ""} ${p.lastName || ""}`.trim() || p.email || "Unnamed patient"}
+                          {formatDisplayName(`${p.firstName || ""} ${p.lastName || ""}`) || p.email || "Unnamed patient"}
                         </p>
                         <RiskBadge level={p.riskLevel || "low"} />
                       </div>
@@ -398,17 +405,7 @@ function PatientsContent() {
                           })
                         : "N/A"}
                     </span>
-                    <span
-                      className={`text-xs font-medium rounded px-2 py-1 ${
-                        p.status === "active"
-                          ? "bg-green-100 text-green-700"
-                        : p.status === "pending_intake"
-                          ? "bg-blue-100 text-blue-700"
-                          : "bg-gray-100 text-gray-700"
-                      }`}
-                    >
-                      {p.status}
-                    </span>
+                    <StatusBadge status={p.status} />
                   </div>
                 </Card>
               </Link>

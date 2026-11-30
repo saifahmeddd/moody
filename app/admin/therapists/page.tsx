@@ -11,6 +11,8 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { StatusBadge } from "@/components/status-badges"
+import { formatDisplayName, getNameInitials } from "@/lib/display"
 
 type Therapist = {
   uid: string
@@ -318,20 +320,15 @@ function TherapistAccessContent() {
                   <CardHeader className="flex flex-row items-start justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <Avatar className="size-11">
-                        <AvatarImage src={therapist.profilePhoto || "/placeholder.svg"} alt={therapist.name || "Therapist"} />
-                        <AvatarFallback>{therapist.name?.charAt(0) || "T"}</AvatarFallback>
+                        <AvatarImage src={therapist.profilePhoto || "/placeholder.svg"} alt={formatDisplayName(therapist.name) || "Therapist"} />
+                        <AvatarFallback>{getNameInitials(therapist.name)}</AvatarFallback>
                       </Avatar>
                       <div>
-                        <CardTitle className="text-base">{therapist.name || "Unnamed Therapist"}</CardTitle>
+                        <CardTitle className="text-base">{formatDisplayName(therapist.name) || "Unnamed Therapist"}</CardTitle>
                         <p className="text-sm text-muted-foreground">{therapist.email || therapist.uid}</p>
                       </div>
                     </div>
-                    <Badge
-                      variant="outline"
-                      className={therapist.verified ? "border-emerald-300 text-emerald-700" : "border-amber-300 text-amber-700"}
-                    >
-                      {therapist.verified ? "Verified" : (therapist.status || "Pending").replaceAll("_", " ")}
-                    </Badge>
+                    <StatusBadge status={therapist.verified ? "verified" : therapist.status || "pending"} />
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <div className="grid gap-3 md:grid-cols-2">

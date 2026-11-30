@@ -21,6 +21,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { Sidebar } from "@/components/sidebar"
 import { terminatePortalSession } from "@/lib/auth-session"
 import { useNotifications } from "@/lib/hooks"
+import { formatDisplayName, getNameInitials } from "@/lib/display"
 
 type TherapistProfile = {
   name?: string
@@ -97,21 +98,17 @@ export function Topbar({ title, subtitle }: { title: string; subtitle?: string }
     }
   }, [user, pathname])
 
-  const displayName = role === "admin"
-    ? user?.displayName || profile?.name || "Admin"
-    : profile?.name || user?.displayName || "Therapist"
+  const rawDisplayName = role === "admin"
+    ? profile?.name || user?.email || "Admin"
+    : profile?.name || user?.email || "Therapist"
+  const displayName = formatDisplayName(rawDisplayName)
   const displayTitle = role === "admin" ? "System Administrator" : profile?.title || "Licensed Therapist"
   const displayEmail = profile?.email || user?.email || ""
   const displayAvatar = resolveProfilePhotoUrl(
     profile?.profilePhoto,
     user?.photoURL || "/placeholder.svg",
   )
-  const initials = displayName
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("") || "TH"
+  const initials = getNameInitials(displayName)
 
   async function handleSignOut() {
     await terminatePortalSession()
@@ -144,7 +141,7 @@ export function Topbar({ title, subtitle }: { title: string; subtitle?: string }
   }, [role])
 
   return (
-    <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-background/80 px-4 py-3 backdrop-blur-md md:px-6">
+    <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-background px-4 py-3 md:px-6">
       <Sheet>
         <SheetTrigger
           render={

@@ -1,38 +1,69 @@
 import { cn } from "@/lib/utils"
 import { TrendingUp, TrendingDown, Minus } from "lucide-react"
 import type { RiskLevel, MoodTrend } from "@/lib/data"
+import { humanizeEnum } from "@/lib/display"
 
-const riskStyles: Record<RiskLevel, string> = {
-  low: "bg-success/10 text-success border-success/20",
-  medium: "bg-warning/15 text-warning-foreground border-warning/30",
-  high: "bg-destructive/10 text-destructive border-destructive/20",
-  critical: "bg-destructive text-destructive-foreground border-destructive",
+type StatusVariant = "neutral" | "info" | "success" | "warning" | "danger"
+
+const variantStyles: Record<StatusVariant, string> = {
+  neutral: "border-border bg-muted text-foreground",
+  info: "border-border bg-secondary text-secondary-foreground",
+  success: "border-border bg-muted text-foreground",
+  warning: "border-warning/30 bg-warning/15 text-warning-foreground",
+  danger: "border-destructive/25 bg-destructive/10 text-destructive",
 }
 
-const riskLabel: Record<RiskLevel, string> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-  critical: "Critical",
+const statusVariants: Record<string, StatusVariant> = {
+  active: "neutral",
+  cancelled: "danger",
+  completed: "success",
+  discharged: "neutral",
+  failed: "danger",
+  high: "danger",
+  inactive: "neutral",
+  low: "neutral",
+  medium: "warning",
+  no_show: "danger",
+  pending: "warning",
+  processing: "info",
+  pending_intake: "info",
+  pending_review: "info",
+  pending_verification: "info",
+  rejected: "danger",
+  revoked: "danger",
+  rescheduled: "info",
+  suspended: "danger",
+  verified: "success",
+  critical: "danger",
+}
+
+export function StatusBadge({
+  status,
+  label,
+  className,
+}: {
+  status?: string | null
+  label?: string
+  className?: string
+}) {
+  const normalized = status?.trim().toLowerCase() || "unknown"
+  const variant = statusVariants[normalized] || "neutral"
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium",
+        variantStyles[variant],
+        className,
+      )}
+    >
+      {label || humanizeEnum(normalized)}
+    </span>
+  )
 }
 
 export function RiskBadge({ level, className }: { level: RiskLevel; className?: string }) {
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold",
-        riskStyles[level],
-        className,
-      )}
-    >
-      <span
-        className={cn(
-          "size-1.5 rounded-full",
-          level === "critical" ? "bg-destructive-foreground" : "bg-current",
-        )}
-      />
-      {riskLabel[level]}
-    </span>
+    <StatusBadge status={level} className={cn("font-semibold", className)} />
   )
 }
 

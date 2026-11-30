@@ -10,6 +10,8 @@ import { Clock, ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useMemo } from "react"
+import { EmptyState } from "@/components/empty-state"
+import { formatDisplayName, getNameInitials } from "@/lib/display"
 
 function formatTime(dateString: string) {
   const date = new Date(dateString)
@@ -45,8 +47,6 @@ export function UpcomingAppointments() {
 
     const tomorrow = new Date(today)
     tomorrow.setDate(tomorrow.getDate() + 1)
-    const nextWeek = new Date(today)
-    nextWeek.setDate(nextWeek.getDate() + 7)
     const schedulableStatuses = new Set(["pending", "confirmed", "rescheduled"])
 
     const today_ = appointmentList
@@ -64,7 +64,7 @@ export function UpcomingAppointments() {
     const upcoming = appointmentList
       .filter((a: any) => {
         const aptDate = new Date(a.scheduledAt)
-        return aptDate >= tomorrow && aptDate < nextWeek && schedulableStatuses.has(a.status)
+        return aptDate >= tomorrow && schedulableStatuses.has(a.status)
       })
       .sort(
         (a: any, b: any) =>
@@ -127,7 +127,7 @@ export function UpcomingAppointments() {
             {upcomingAppointments.length > 0 && (
               <div>
                 <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  This Week
+                  Upcoming
                 </p>
                 <div className="space-y-2">
                   {upcomingAppointments.map((a: any) => (
@@ -142,9 +142,11 @@ export function UpcomingAppointments() {
             )}
             {todayAppointments.length === 0 &&
               upcomingAppointments.length === 0 && (
-                <div className="py-8 text-center text-sm text-muted-foreground">
-                  No upcoming appointments
-                </div>
+                <EmptyState
+                  icon={Clock}
+                  title="No upcoming appointments"
+                  description="Scheduled appointments will appear here."
+                />
               )}
           </>
         )}
@@ -194,12 +196,12 @@ function AppointmentRow({
             alt={patientName}
           />
           <AvatarFallback className="text-xs">
-            {patientName[0]}
+            {getNameInitials(patientName)}
           </AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-foreground">
-            {patientName}
+            {formatDisplayName(patientName)}
           </p>
           <p className="truncate text-xs text-muted-foreground">
             {appointment.type || "Therapy Session"}
