@@ -45,6 +45,13 @@ class PatientFieldEncryptionTests(unittest.TestCase):
         with self.assertRaises(FieldEncryptionError):
             self.codec.decrypt_notes(tampered)
 
+    def test_ciphertext_cannot_be_decrypted_with_a_different_key(self):
+        encrypted = self.codec.encrypt_notes("Protected note")
+        other_codec = PatientFieldEncryption(os.urandom(32))
+
+        with self.assertRaises(FieldEncryptionError):
+            other_codec.decrypt_notes(encrypted)
+
     def test_environment_key_must_be_a_32_byte_base64_value(self):
         previous = os.environ.get("PATIENT_DATA_ENCRYPTION_KEY")
         try:
