@@ -21,10 +21,13 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { Sidebar } from "@/components/sidebar"
 import { terminatePortalSession } from "@/lib/auth-session"
 import { useNotifications } from "@/lib/hooks"
-import { formatDisplayName, getNameInitials } from "@/lib/display"
+import { getNameInitials, resolveDisplayName } from "@/lib/display"
 
 type TherapistProfile = {
   name?: string
+  fullName?: string
+  firstName?: string
+  lastName?: string
   title?: string
   profilePhoto?: string
   email?: string
@@ -98,10 +101,15 @@ export function Topbar({ title, subtitle }: { title: string; subtitle?: string }
     }
   }, [user, pathname])
 
-  const rawDisplayName = role === "admin"
-    ? profile?.name || user?.email || "Admin"
-    : profile?.name || user?.email || "Therapist"
-  const displayName = formatDisplayName(rawDisplayName)
+  const displayName = resolveDisplayName(
+    [
+      profile?.name,
+      profile?.fullName,
+      [profile?.firstName, profile?.lastName].filter(Boolean).join(" "),
+      user?.displayName,
+    ],
+    role === "admin" ? "Admin" : "Therapist",
+  )
   const displayTitle = role === "admin" ? "System Administrator" : profile?.title || "Licensed Therapist"
   const displayEmail = profile?.email || user?.email || ""
   const displayAvatar = resolveProfilePhotoUrl(

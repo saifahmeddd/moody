@@ -15,7 +15,7 @@ import {
 } from "@/lib/hooks"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useState, useMemo, useEffect } from "react"
-import { formatDisplayName } from "@/lib/display"
+import { resolveDisplayName } from "@/lib/display"
 
 function DashboardContent() {
   const { user } = useAuth()
@@ -40,7 +40,19 @@ function DashboardContent() {
         })
         if (!response.ok) throw new Error("Failed to load profile")
         const result = await response.json()
-        if (!cancelled) setProfileName(result?.profile?.name || "")
+        const profile = result?.profile
+        const nameParts = [profile?.firstName, profile?.lastName].filter(
+          (part: unknown): part is string =>
+            typeof part === "string" && Boolean(part.trim()),
+        )
+        if (!cancelled) {
+          setProfileName(
+            resolveDisplayName(
+              [profile?.name, profile?.fullName, nameParts.join(" ")],
+              "",
+            ),
+          )
+        }
       } catch (error) {
         console.error("Failed to load therapist profile name:", error)
       }
@@ -93,8 +105,9 @@ function DashboardContent() {
     }
   }, [patients, appointments, alerts])
 
-  const displayName = formatDisplayName(
-    profileName || user?.email || "Therapist",
+  const displayName = resolveDisplayName(
+    [profileName, user?.displayName],
+    "Therapist",
   )
 
   const StatCardSkeleton = () => (

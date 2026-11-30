@@ -5,6 +5,20 @@ export function formatDisplayName(name?: string | null): string {
     .replace(/(^|[\s'-])\p{L}/gu, (letter) => letter.toLocaleUpperCase())
 }
 
+export function resolveDisplayName(
+  candidates: Array<string | null | undefined>,
+  fallback: string,
+): string {
+  const name = candidates
+    .map((candidate) => candidate?.trim())
+    .find(
+      (candidate): candidate is string =>
+        candidate !== undefined && candidate.length > 0 && !candidate.includes("@"),
+    )
+
+  return formatDisplayName(name ?? fallback)
+}
+
 export function getInitials(firstName?: string | null, lastName?: string | null): string {
   const firstNameValue = firstName?.trim() || ""
   const first = firstNameValue.charAt(0)
