@@ -9,7 +9,12 @@ from firebase_admin import auth as firebase_auth
 from pydantic import BaseModel, ConfigDict, Field
 from datetime import datetime
 
-from app.models import AppointmentDetails, AppointmentStatus
+from app.models import (
+    AppointmentDetails,
+    AppointmentStatus,
+    FINAL_APPOINTMENT_STATUSES,
+    appointment_transition_error,
+)
 from app.db import FirestoreDAO
 from app.api.security import require_verified_therapist
 
@@ -236,6 +241,20 @@ async def update_appointment(
         }
 
         status_value = updates.get("status")
+        current_status = str(appointment.get("status") or "").strip().lower()
+        if status_value:
+            transition_error = appointment_transition_error(current_status, status_value)
+            if transition_error:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=transition_error,
+                )
+        if "scheduledAt" in updates and current_status in FINAL_APPOINTMENT_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"A {current_status.replace('_', ' ')} appointment can't be rescheduled.",
+            )
+
         if status_value == AppointmentStatus.COMPLETED.value:
             updates["completedAt"] = datetime.utcnow()
         elif status_value == AppointmentStatus.CONFIRMED.value:
@@ -283,6 +302,15 @@ async def confirm_appointment(
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Not authorized to update this appointment",
+            )
+
+        transition_error = appointment_transition_error(
+            appointment.get("status"), AppointmentStatus.CONFIRMED.value
+        )
+        if transition_error:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=transition_error,
             )
 
         updates = {

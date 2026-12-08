@@ -13,6 +13,7 @@ from firebase_admin import auth as firebase_auth, firestore
 from app.firebase import get_auth_client, get_db_client
 from app.password_policy import password_validation_error
 from app.api.security import require_portal_user
+from app.models import resolve_therapist_access
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -243,6 +244,15 @@ async def set_custom_claims(request: SetClaimsRequest, authorization: str = Head
             request.role = "therapist"
             request.verified = False
             request.status = "pending_verification"
+        elif request.role != "admin":
+            try:
+                request.verified, request.status = resolve_therapist_access(
+                    request.verified, request.status, "pending_verification"
+                )
+            except ValueError as err:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail=str(err)
+                ) from err
 
         merged_claims = _set_claims_preserving_existing(
             auth_client,
@@ -635,6 +645,15 @@ async def update_therapist_access(
     _require_admin(decoded, db_client)
 
     try:
+        access_verified, access_status = resolve_therapist_access(
+            request.verified, request.status, "suspended"
+        )
+    except ValueError as err:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(err)
+        ) from err
+
+    try:
         therapist_doc = db_client.collection("therapists").document(uid).get()
         if therapist_doc.exists:
             therapist_profile = therapist_doc.to_dict() or {}
@@ -650,15 +669,14 @@ async def update_therapist_access(
                 detail="Target UID is an admin, not a therapist",
             )
 
-        _set_claims_preserving_existing(auth_client, uid, {"verified": request.verified})
+        _set_claims_preserving_existing(auth_client, uid, {"verified": access_verified})
 
         profile_updates: Dict[str, Any] = {
-            "verified": request.verified,
-            "status": request.status
-            or ("verified" if request.verified else "suspended"),
+            "verified": access_verified,
+            "status": access_status,
             "updatedAt": datetime.utcnow().isoformat(),
         }
-        if request.verified:
+        if access_verified:
             profile_updates["verifiedAt"] = firestore.SERVER_TIMESTAMP
             profile_updates["revokedAt"] = None
         else:

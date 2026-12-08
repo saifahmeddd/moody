@@ -17,6 +17,35 @@ class TherapistStatus(str, Enum):
     VERIFIED = "verified"
     SUSPENDED = "suspended"
     INACTIVE = "inactive"
+    # Written by the admin portal ("Reject" / legacy revoke); listed so the
+    # access rules below accept every status the portal already stores.
+    REJECTED = "rejected"
+    REVOKED = "revoked"
+
+
+def resolve_therapist_access(
+    verified: bool, status: "Optional[str]", default_unverified: str
+) -> "tuple[bool, str]":
+    """Return a consistent (verified, status) pair or raise ValueError.
+
+    `verified` and `status` describe one fact, so they must agree: only the
+    "verified" status grants access. A missing status is derived from
+    `verified` the same way the endpoints already did.
+    """
+    if status is None or not str(status).strip():
+        return verified, (TherapistStatus.VERIFIED.value if verified else default_unverified)
+    normalized = str(status).strip().lower()
+    allowed = {item.value for item in TherapistStatus}
+    if normalized not in allowed:
+        raise ValueError(
+            f"Unknown therapist status '{status}'. Use one of: {', '.join(sorted(allowed))}."
+        )
+    if verified != (normalized == TherapistStatus.VERIFIED.value):
+        raise ValueError(
+            f"verified={verified} contradicts status '{normalized}': "
+            "only status 'verified' grants access."
+        )
+    return verified, normalized
 
 
 class UserRole(str, Enum):
@@ -38,6 +67,36 @@ class AppointmentStatus(str, Enum):
     CANCELLED = "cancelled"
     RESCHEDULED = "rescheduled"
     NO_SHOW = "no_show"
+
+
+# Allowed status moves. Staying in the same status is always allowed (retries).
+# completed, cancelled and no_show are final.
+APPOINTMENT_TRANSITIONS: "dict[str, set[str]]" = {
+    "pending": {"confirmed", "cancelled"},
+    "confirmed": {"completed", "cancelled", "rescheduled", "no_show"},
+    "rescheduled": {"confirmed", "completed", "cancelled", "no_show"},
+    "completed": set(),
+    "cancelled": set(),
+    "no_show": set(),
+}
+FINAL_APPOINTMENT_STATUSES = {"completed", "cancelled", "no_show"}
+
+
+def appointment_transition_error(current: object, target: str) -> "Optional[str]":
+    """Return why `current -> target` is not allowed, or None if it is.
+
+    Records with a missing or unrecognised status (legacy data) are not
+    blocked, so old appointments keep working.
+    """
+    current_status = str(current or "").strip().lower()
+    target_status = str(target).strip().lower()
+    if current_status not in APPOINTMENT_TRANSITIONS or current_status == target_status:
+        return None
+    if target_status in APPOINTMENT_TRANSITIONS[current_status]:
+        return None
+    if current_status in FINAL_APPOINTMENT_STATUSES:
+        return f"This appointment is already {current_status.replace('_', ' ')} and can't be changed to {target_status.replace('_', ' ')}."
+    return f"An appointment can't go from {current_status.replace('_', ' ')} to {target_status.replace('_', ' ')}."
 
 
 class RiskLevel(str, Enum):

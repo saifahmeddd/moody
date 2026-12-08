@@ -84,7 +84,11 @@ export default function LoginPage() {
 
       if (role === "therapist" && !verified) {
         await signOut(auth)
-        if (["suspended", "revoked", "inactive"].includes(accessStatus)) {
+        if (accessStatus === "rejected") {
+          setError(
+            "Your therapist application was not approved. Please contact the administrator for assistance."
+          )
+        } else if (["suspended", "revoked", "inactive"].includes(accessStatus)) {
           setError(
             "Your therapist access has been revoked. Please contact the administrator for assistance."
           )
