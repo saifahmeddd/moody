@@ -157,8 +157,10 @@ function PatientDetailContent() {
 
   const [moodForm, setMoodForm] = useState({
     moodScore: 5,
+    emotionalState: "",
     description: "",
   })
+  const [moodError, setMoodError] = useState<string | null>(null)
 
   const [noteForm, setNoteForm] = useState({
     content: "",
@@ -284,20 +286,31 @@ function PatientDetailContent() {
   const handleCreateMoodEntry = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (!moodForm.description.trim()) {
+    if (!moodForm.emotionalState.trim() || !moodForm.description.trim()) {
       return
     }
 
-    await createMoodEntry({
-      patientId,
-      moodScore: moodForm.moodScore,
-      description: moodForm.description,
-    })
+    setMoodError(null)
+    try {
+      // Field names match MoodEntryRequest in backend/app/api/mood.py.
+      await createMoodEntry({
+        patientId,
+        moodScore: moodForm.moodScore,
+        emotionalState: moodForm.emotionalState.trim(),
+        notes: moodForm.description.trim(),
+      })
+    } catch (err) {
+      setMoodError(
+        err instanceof Error ? err.message : "Could not save the mood entry.",
+      )
+      return
+    }
 
     await refetchMoodEntries()
 
     setMoodForm({
       moodScore: 5,
+      emotionalState: "",
       description: "",
     })
 
@@ -737,6 +750,25 @@ function PatientDetailContent() {
                         </div>
 
                         <div className="space-y-2">
+                          <Label htmlFor="emotional-state">
+                            Emotional State
+                          </Label>
+
+                          <Input
+                            id="emotional-state"
+                            placeholder="e.g. anxious, low, calm"
+                            value={moodForm.emotionalState}
+                            onChange={(e) =>
+                              setMoodForm({
+                                ...moodForm,
+                                emotionalState: e.target.value,
+                              })
+                            }
+                            required
+                          />
+                        </div>
+
+                        <div className="space-y-2">
                           <Label htmlFor="description">
                             Notes
                           </Label>
@@ -758,10 +790,17 @@ function PatientDetailContent() {
                           />
                         </div>
 
+                        {moodError && (
+                          <p className="text-sm text-destructive" role="alert">
+                            {moodError}
+                          </p>
+                        )}
+
                         <Button
                           type="submit"
                           disabled={
                             creatingMood ||
+                            !moodForm.emotionalState.trim() ||
                             !moodForm.description.trim()
                           }
                           className="w-full"
@@ -824,16 +863,20 @@ function PatientDetailContent() {
                                 </div>
 
                                 <p className="text-xs text-muted-foreground mt-1">
+                                  {entry.emotionalState
+                                    ? `${entry.emotionalState} · `
+                                    : ""}
                                   {new Date(
-                                    entry.createdAt,
+                                    entry.recordedAt || entry.createdAt,
                                   ).toLocaleDateString()}
                                 </p>
                               </div>
                             </div>
 
-                            {entry.description && (
+                            {/* Stored as `notes`; `description` kept for older rows. */}
+                            {(entry.notes || entry.description) && (
                               <p className="text-sm text-muted-foreground mt-2">
-                                {entry.description}
+                                {entry.notes || entry.description}
                               </p>
                             )}
                           </div>
