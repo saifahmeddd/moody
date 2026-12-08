@@ -190,10 +190,14 @@ function useAppointmentNotes(appointmentId: string, purpose: NotesPurpose) {
   const [saveState, setSaveState] = useState<SaveState>("idle")
   const [loadError, setLoadError] = useState<string | null>(null)
   const dirty = useRef(false)
+  // Set once the user types or uploads, so a slow load of saved notes for
+  // this appointment cannot overwrite what they just entered.
+  const touched = useRef(false)
   const latest = useRef({ content: "", filename: "" })
 
   useEffect(() => {
     dirty.current = false
+    touched.current = false
     setContentState("")
     setFilename("")
     setLoadError(null)
@@ -207,7 +211,7 @@ function useAppointmentNotes(appointmentId: string, purpose: NotesPurpose) {
     aiAPI
       .getNotesDocument(appointmentId, purpose)
       .then((res: any) => {
-        if (cancelled || dirty.current) return
+        if (cancelled || touched.current) return
         const doc = res?.document
         setContentState(String(doc?.content || ""))
         setFilename(String(doc?.filename || ""))
@@ -251,6 +255,7 @@ function useAppointmentNotes(appointmentId: string, purpose: NotesPurpose) {
   }, [appointmentId, purpose, content])
 
   const setContent = useCallback((value: string) => {
+    touched.current = true
     dirty.current = true
     latest.current.content = value
     setContentState(value)
@@ -258,6 +263,7 @@ function useAppointmentNotes(appointmentId: string, purpose: NotesPurpose) {
 
   /** Text already saved by the upload endpoint: show it without re-saving. */
   const setUploaded = useCallback((value: string, name: string, saved: boolean) => {
+    touched.current = true
     dirty.current = !saved
     latest.current = { content: value, filename: name }
     setContentState(value)
