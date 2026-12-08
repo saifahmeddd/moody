@@ -17,13 +17,44 @@ async function getAuthToken(): Promise<string> {
   return await auth.currentUser.getIdToken();
 }
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+const UPLOAD_REQUEST_TIMEOUT_MS = 90_000;
+
+/**
+ * fetch() with a deadline and readable network errors. The free Render API
+ * can take ~a minute to wake, so a hung request must not spin forever.
+ */
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (controller.signal.aborted) {
+      throw new Error(
+        "The server took too long to respond. It may be waking up; please try again in a minute."
+      );
+    }
+    throw new Error(
+      "Could not reach the server. Check your connection and try again."
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Make an API request with automatic token handling
  */
 async function apiCall(
   endpoint: string,
-  method: "GET" | "POST" | "PATCH" | "DELETE" = "GET",
-  body?: any
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" = "GET",
+  body?: any,
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS
 ): Promise<any> {
   const token = await getAuthToken();
 
@@ -39,7 +70,11 @@ async function apiCall(
     options.body = JSON.stringify(body);
   }
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, options);
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}${endpoint}`,
+    options,
+    timeoutMs
+  );
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
@@ -83,11 +118,22 @@ async function uploadFile(
     body: formData,
   };
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, options);
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}${endpoint}`,
+    options,
+    UPLOAD_REQUEST_TIMEOUT_MS
+  );
 
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.detail || `Upload failed: ${response.status}`);
+    const error = await response.json().catch(() => ({}));
+    const detail = error.detail;
+    throw new Error(
+      typeof detail === "string" && detail
+        ? detail
+        : response.status === 413
+          ? "File too large (max 5 MB)"
+          : `Upload failed: ${response.status}`
+    );
   }
 
   return await response.json();
@@ -339,22 +385,57 @@ export const uploadsAPI = {
 /**
  * AI Operations API
  */
+export type NotesPurpose = "summarize" | "actions";
+export type AITaskKind = "summarize" | "action_items" | "progress_report";
+
 export const aiAPI = {
-  async extractNotesFile(file: File) {
-    return uploadFile("/api/ai/extract-document", file);
+  async extractNotesFile(
+    file: File,
+    target?: { appointmentId: string; purpose: NotesPurpose }
+  ) {
+    return uploadFile(
+      "/api/ai/extract-document",
+      file,
+      target ? { appointmentId: target.appointmentId, purpose: target.purpose } : undefined
+    );
   },
 
-  async submitSummarizeTask(appointmentId: string, content: string) {
+  async getNotesDocument(appointmentId: string, purpose: NotesPurpose) {
+    return apiCall(
+      `/api/ai/notes-document/${encodeURIComponent(appointmentId)}?purpose=${purpose}`
+    );
+  },
+
+  async saveNotesDocument(data: {
+    appointmentId: string;
+    purpose: NotesPurpose;
+    content: string;
+    filename?: string | null;
+  }) {
+    return apiCall("/api/ai/notes-document", "PUT", data);
+  },
+
+  async submitSummarizeTask(
+    appointmentId: string,
+    content: string,
+    filename?: string | null
+  ) {
     return apiCall("/api/ai/summarize", "POST", {
       appointmentId,
       content,
+      filename: filename || null,
     });
   },
 
-  async submitExtractItems(appointmentId: string, content: string) {
+  async submitExtractItems(
+    appointmentId: string,
+    content: string,
+    filename?: string | null
+  ) {
     return apiCall("/api/ai/extract-items", "POST", {
       appointmentId,
       content,
+      filename: filename || null,
     });
   },
 
@@ -364,7 +445,13 @@ export const aiAPI = {
     });
   },
 
+  async getLatestTask(kind: AITaskKind, targetId: string) {
+    return apiCall(
+      `/api/ai/tasks/latest?kind=${kind}&targetId=${encodeURIComponent(targetId)}`
+    );
+  },
+
   async getTaskStatus(taskId: string) {
-    return apiCall(`/api/ai/task-status/${taskId}`);
+    return apiCall(`/api/ai/task-status/${encodeURIComponent(taskId)}`);
   },
 };

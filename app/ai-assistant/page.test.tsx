@@ -39,7 +39,17 @@ vi.mock("@/lib/hooks", () => ({
   }),
   useTaskStatus: (taskId: string | null) => ({
     data: taskId ? mocks.taskResult : undefined,
+    running: false,
+    elapsedSeconds: 0,
   }),
+}))
+
+vi.mock("@/lib/api", () => ({
+  aiAPI: {
+    getNotesDocument: vi.fn().mockResolvedValue({ document: null }),
+    saveNotesDocument: vi.fn().mockResolvedValue({ document: null }),
+    getLatestTask: vi.fn().mockResolvedValue({ task: null }),
+  },
 }))
 
 vi.mock("@/app/protected-route", () => ({
@@ -85,7 +95,7 @@ describe("AI clinical assistant", () => {
 
   afterEach(() => cleanup())
 
-  it("submits selected appointment notes and shows the asynchronous task status", async () => {
+  it("submits selected appointment notes and keeps them after submitting", async () => {
     const user = userEvent.setup({ delay: null })
     render(<AIAssistantPage />)
 
@@ -103,10 +113,12 @@ describe("AI clinical assistant", () => {
     expect(mocks.summarize).toHaveBeenCalledWith({
       appointmentId: "appointment-1",
       content: "Discussed sleep routine and coping strategies.",
+      filename: null,
     })
     expect(await screen.findByText("Task Status")).toBeInTheDocument()
     expect(screen.getByText("Pending")).toBeInTheDocument()
-    expect(notes).toHaveValue("")
+    // Notes stay in place (and are saved) so a refresh or re-run keeps them.
+    expect(notes).toHaveValue("Discussed sleep routine and coping strategies.")
   }, 15_000)
 
   it("renders a task failure returned by the asynchronous status hook", async () => {

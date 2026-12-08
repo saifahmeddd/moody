@@ -868,7 +868,7 @@ class FirestoreDAO:
             "displayMood",
             "emotions",
             "factors",
-            "note",
+            # "note" is private to the patient and must never reach an LLM.
             "source",
         )
         journal_fields = ("timestamp", "prompt", "entry")

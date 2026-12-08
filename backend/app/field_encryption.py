@@ -12,6 +12,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 ENCRYPTED_VALUE_PREFIX = "enc:v1:"
 PATIENT_NOTES_CONTEXT = b"patients.clinicalNotes:v1"
+AI_NOTE_DOCUMENT_CONTEXT = b"ai_note_documents.content:v1"
 
 
 class FieldEncryptionError(RuntimeError):
@@ -46,7 +47,9 @@ class PatientFieldEncryption:
     def enabled(self) -> bool:
         return self.key is not None
 
-    def encrypt_notes(self, value: object) -> object:
+    def encrypt_notes(
+        self, value: object, context: bytes = PATIENT_NOTES_CONTEXT
+    ) -> object:
         if not isinstance(value, str) or not value or not self.enabled:
             return value
         if value.startswith(ENCRYPTED_VALUE_PREFIX):
@@ -56,12 +59,14 @@ class PatientFieldEncryption:
         ciphertext = AESGCM(self.key).encrypt(
             nonce,
             value.encode("utf-8"),
-            PATIENT_NOTES_CONTEXT,
+            context,
         )
         payload = base64.urlsafe_b64encode(nonce + ciphertext).decode("ascii")
         return f"{ENCRYPTED_VALUE_PREFIX}{payload}"
 
-    def decrypt_notes(self, value: object) -> object:
+    def decrypt_notes(
+        self, value: object, context: bytes = PATIENT_NOTES_CONTEXT
+    ) -> object:
         if not isinstance(value, str) or not value.startswith(ENCRYPTED_VALUE_PREFIX):
             return value
         if not self.enabled:
@@ -78,7 +83,7 @@ class PatientFieldEncryption:
             plaintext = AESGCM(self.key).decrypt(
                 nonce,
                 ciphertext,
-                PATIENT_NOTES_CONTEXT,
+                context,
             )
             return plaintext.decode("utf-8")
         except (InvalidTag, UnicodeDecodeError, ValueError) as exc:

@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { ProtectedRoute } from "@/app/protected-route"
 import { PortalShell } from "@/components/portal-shell"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
@@ -38,6 +38,7 @@ import {
 import { cn } from "@/lib/utils"
 import { Skeleton } from "@/components/ui/skeleton"
 import { normalizeTaskStatus, type TaskStatus } from "@/lib/task-status"
+import { aiAPI, type AITaskKind, type NotesPurpose } from "@/lib/api"
 import { getResolvedPatientName } from "@/lib/patient-mapping"
 import { formatDisplayName, humanizeEnum } from "@/lib/display"
 import { StatusBadge } from "@/components/status-badges"
@@ -146,38 +147,232 @@ function withoutSummaryHeading(summary: string) {
   return summary.replace(/^\s*\*\*Session Summary(?:\s*\([^*\n]+\))?\*\*\s*\n?/, "")
 }
 
+// ============================================================================
+// Persistence helpers
+// ============================================================================
+
+/** Remember a selection (an ID only, never clinical text) across refreshes. */
+function useSessionSelection(key: string) {
+  const storageKey = `ai-assistant:${key}`
+  const [value, setValue] = useState("")
+
+  useEffect(() => {
+    try {
+      const stored = window.sessionStorage.getItem(storageKey)
+      if (stored) setValue(stored)
+    } catch {
+      // Storage can be unavailable (private mode); selection just won't persist.
+    }
+  }, [storageKey])
+
+  const update = useCallback(
+    (next: string) => {
+      setValue(next)
+      try {
+        if (next) window.sessionStorage.setItem(storageKey, next)
+        else window.sessionStorage.removeItem(storageKey)
+      } catch {
+        // Ignore storage failures.
+      }
+    },
+    [storageKey],
+  )
+
+  return [value, update] as const
+}
+
+type SaveState = "idle" | "loading" | "saving" | "saved" | "error"
+
+/** Load and auto-save the notes text for one appointment tab. */
+function useAppointmentNotes(appointmentId: string, purpose: NotesPurpose) {
+  const [content, setContentState] = useState("")
+  const [filename, setFilename] = useState("")
+  const [saveState, setSaveState] = useState<SaveState>("idle")
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const dirty = useRef(false)
+  const latest = useRef({ content: "", filename: "" })
+
+  useEffect(() => {
+    dirty.current = false
+    setContentState("")
+    setFilename("")
+    setLoadError(null)
+    if (!appointmentId) {
+      setSaveState("idle")
+      return
+    }
+
+    let cancelled = false
+    setSaveState("loading")
+    aiAPI
+      .getNotesDocument(appointmentId, purpose)
+      .then((res: any) => {
+        if (cancelled || dirty.current) return
+        const doc = res?.document
+        setContentState(String(doc?.content || ""))
+        setFilename(String(doc?.filename || ""))
+        latest.current = {
+          content: String(doc?.content || ""),
+          filename: String(doc?.filename || ""),
+        }
+        setSaveState(doc ? "saved" : "idle")
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setSaveState("error")
+        setLoadError(
+          `Saved notes could not be loaded: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [appointmentId, purpose])
+
+  // Debounced save of typed or pasted edits.
+  useEffect(() => {
+    if (!appointmentId || !dirty.current) return
+    const timer = setTimeout(() => {
+      setSaveState("saving")
+      aiAPI
+        .saveNotesDocument({
+          appointmentId,
+          purpose,
+          content: latest.current.content,
+          filename: latest.current.filename || null,
+        })
+        .then(() => {
+          dirty.current = false
+          setSaveState("saved")
+        })
+        .catch(() => setSaveState("error"))
+    }, 1200)
+    return () => clearTimeout(timer)
+  }, [appointmentId, purpose, content])
+
+  const setContent = useCallback((value: string) => {
+    dirty.current = true
+    latest.current.content = value
+    setContentState(value)
+  }, [])
+
+  /** Text already saved by the upload endpoint: show it without re-saving. */
+  const setUploaded = useCallback((value: string, name: string, saved: boolean) => {
+    dirty.current = !saved
+    latest.current = { content: value, filename: name }
+    setContentState(value)
+    setFilename(name)
+    setSaveState(saved ? "saved" : "idle")
+  }, [])
+
+  return { content, filename, saveState, loadError, setContent, setUploaded }
+}
+
+/** Find the latest AI task for an appointment or patient after a refresh. */
+function useLatestTask(kind: AITaskKind, targetId: string) {
+  const [taskId, setTaskId] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setTaskId(null)
+    setLoadError(null)
+    if (!targetId) return
+    let cancelled = false
+    aiAPI
+      .getLatestTask(kind, targetId)
+      .then((res: any) => {
+        if (!cancelled && res?.task?.taskId) setTaskId(String(res.task.taskId))
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setLoadError(
+            `Previous AI results could not be loaded: ${err instanceof Error ? err.message : String(err)}`,
+          )
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [kind, targetId])
+
+  return [taskId, setTaskId, loadError] as const
+}
+
+function ErrorAlert({ message }: { message?: string | null }) {
+  if (!message) return null
+  return (
+    <Alert variant="destructive">
+      <AlertTriangle className="size-4" />
+      <AlertDescription>{message}</AlertDescription>
+    </Alert>
+  )
+}
+
+function RunningNote({ seconds }: { seconds: number }) {
+  return (
+    <p className="text-xs text-muted-foreground" aria-live="polite">
+      Working… {seconds}s elapsed. This usually takes under a minute; it stops
+      automatically after 3 minutes.
+    </p>
+  )
+}
+
+function saveStateLabel(state: SaveState) {
+  switch (state) {
+    case "loading":
+      return "Loading saved notes…"
+    case "saving":
+      return "Saving…"
+    case "saved":
+      return "Saved"
+    case "error":
+      return "Not saved. Check your connection."
+    default:
+      return ""
+  }
+}
+
 function NotesDocumentInput({
   id,
   label,
   placeholder,
-  content,
-  onContentChange,
+  appointmentId,
+  purpose,
+  notes,
 }: {
   id: string
   label: string
   placeholder: string
-  content: string
-  onContentChange: (value: string) => void
+  appointmentId: string
+  purpose: NotesPurpose
+  notes: ReturnType<typeof useAppointmentNotes>
 }) {
   const { execute, loading, error } = useExtractNotesFile()
-  const [filename, setFilename] = useState("")
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const canUpload = Boolean(appointmentId) && !loading
 
   const handleFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     if (!file) return
 
     try {
-      const result: any = await execute(file)
-      onContentChange(String(result.content || ""))
-      setFilename(String(result.filename || file.name))
+      const result: any = await execute({
+        file,
+        target: appointmentId ? { appointmentId, purpose } : undefined,
+      })
+      notes.setUploaded(
+        String(result.content || ""),
+        String(result.filename || file.name),
+        Boolean(result.saved),
+      )
     } catch (err) {
       console.error("Failed to extract notes document:", err)
-      setFilename("")
     } finally {
       event.target.value = ""
     }
   }
+
+  const status = saveStateLabel(notes.saveState)
 
   return (
     <div className="space-y-3">
@@ -189,7 +384,7 @@ function NotesDocumentInput({
           type="file"
           accept=".txt,.pdf,.docx,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           onChange={handleFile}
-          disabled={loading}
+          disabled={!canUpload}
           className="sr-only"
         />
         <div className="flex flex-col items-start gap-2 rounded-xl border border-dashed border-border bg-muted/40 p-4 sm:flex-row sm:items-center">
@@ -197,28 +392,26 @@ function NotesDocumentInput({
             type="button"
             variant="outline"
             onClick={() => fileInputRef.current?.click()}
-            disabled={loading}
+            disabled={!canUpload}
           >
-            <FileUp className="size-4" />
-            {filename ? "Choose another file" : "Choose a file"}
+            {loading ? <Loader2 className="size-4 animate-spin" /> : <FileUp className="size-4" />}
+            {notes.filename ? "Choose another file" : "Choose a file"}
           </Button>
           <p aria-live="polite" className="min-w-0 text-sm text-muted-foreground">
-            {filename || "No file selected"}
+            {notes.filename || "No file selected"}
           </p>
         </div>
         <p className="text-xs text-muted-foreground">
-          {loading
-            ? "Extracting text..."
-            : filename
-              ? `${filename} loaded. Review the extracted text below.`
-              : "TXT, PDF, or DOCX up to 5 MB. Scanned PDFs require OCR."}
+          {!appointmentId
+            ? "Select an appointment first. Uploaded notes are saved to that appointment."
+            : loading
+              ? "Extracting text..."
+              : notes.filename
+                ? `${notes.filename} loaded. Review the extracted text below.`
+                : "TXT, PDF, or DOCX up to 5 MB. Scanned PDFs require OCR."}
         </p>
-        {error && (
-          <Alert variant="destructive">
-            <AlertTriangle className="size-4" />
-            <AlertDescription>{error.message}</AlertDescription>
-          </Alert>
-        )}
+        <ErrorAlert message={error?.message} />
+        <ErrorAlert message={notes.loadError} />
       </div>
 
       <div className="space-y-2">
@@ -226,12 +419,13 @@ function NotesDocumentInput({
         <Textarea
           id={id}
           placeholder={placeholder}
-          value={content}
-          onChange={(event) => onContentChange(event.target.value)}
+          value={notes.content}
+          onChange={(event) => notes.setContent(event.target.value)}
           className="h-40 resize-y"
         />
         <p className="text-xs text-muted-foreground">
-          {content.length.toLocaleString()} characters • Review before submitting to AI
+          {notes.content.length.toLocaleString()} characters • Review before submitting to AI
+          {status ? ` • ${status}` : ""}
         </p>
       </div>
     </div>
@@ -261,17 +455,60 @@ function getPatientDisplayName(patient: Patient) {
   return formatDisplayName(fullName || patient.name?.trim()) || patient.email?.trim() || "Unnamed patient"
 }
 
+function useAppointmentOptions(appointments: Appointment[], patients: Patient[]) {
+  return appointments.flatMap((apt) => {
+    const patientName = getResolvedPatientName(apt, patients)
+    if (!apt.id || !patientName) return []
+    return [{
+      id: apt.id,
+      label: `${patientName} - ${apt.type || "Session"}`,
+      date: new Date(apt.scheduledAt || "").toLocaleDateString(),
+    }]
+  })
+}
+
+function AppointmentSelect({
+  id,
+  value,
+  onChange,
+  options,
+}: {
+  id: string
+  value: string
+  onChange: (value: string) => void
+  options: ReturnType<typeof useAppointmentOptions>
+}) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>Select Appointment *</Label>
+      <Select value={value} onValueChange={(next) => onChange(next ?? "")}>
+        <SelectTrigger id={id}>
+          <SelectValue placeholder="Choose an appointment..." />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((opt) => (
+            <SelectItem key={opt.id} value={opt.id || ""}>
+              {opt.label} ({opt.date})
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  )
+}
+
 // ============================================================================
 // Summarize Notes Tab
 // ============================================================================
 
 function SummarizeNotesTab({ appointments, patients }: { appointments: Appointment[]; patients: Patient[] }) {
-  const [selectedAppointmentId, setSelectedAppointmentId] = useState("")
-  const [content, setContent] = useState("")
-  const [taskId, setTaskId] = useState<string | null>(null)
+  const [selectedAppointmentId, setSelectedAppointmentId] = useSessionSelection("summarize-appointment")
+  const notes = useAppointmentNotes(selectedAppointmentId, "summarize")
+  const [taskId, setTaskId, latestError] = useLatestTask("summarize", selectedAppointmentId)
+  const [formError, setFormError] = useState<string | null>(null)
 
-  const { execute, loading } = useSummarizeNotes()
-  const { data: taskResult } = useTaskStatus(taskId)
+  const { execute, loading, error: submitError } = useSummarizeNotes()
+  const { data: taskResult, running, elapsedSeconds } = useTaskStatus(taskId)
   const selectedAppointment = appointments.find((item) => item.id === selectedAppointmentId)
   const persistedSummary = selectedAppointment?.sessionSummary?.trim() || null
   const summary =
@@ -283,6 +520,7 @@ function SummarizeNotesTab({ appointments, patients }: { appointments: Appointme
       ? (taskResult as any).result.generatedAt
       : selectedAppointment?.summarizedAt || selectedAppointment?.generatedAt || null
   const displaySummary = summary ? withoutSummaryHeading(summary) : null
+  const busy = loading || Boolean(running)
 
   const downloadSummary = () => {
     if (!displaySummary) return
@@ -304,75 +542,60 @@ function SummarizeNotesTab({ appointments, patients }: { appointments: Appointme
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selectedAppointmentId || !content.trim()) {
-      alert("Please select an appointment and enter content")
+    setFormError(null)
+    if (!selectedAppointmentId) {
+      setFormError("Select an appointment first.")
+      return
+    }
+    if (!notes.content.trim()) {
+      setFormError("Upload a notes file or paste session notes first.")
       return
     }
 
     try {
       const result: any = await execute({
         appointmentId: selectedAppointmentId,
-        content,
+        content: notes.content,
+        filename: notes.filename || null,
       })
       setTaskId(result.taskId)
-      setContent("")
     } catch (err) {
       console.error("Failed to submit summarization task:", err)
     }
   }
 
-  const appointmentOptions = appointments.flatMap((apt) => {
-    const patientName = getResolvedPatientName(apt, patients)
-
-    if (!apt.id || !patientName) {
-      return []
-    }
-
-    return [{
-      id: apt.id,
-      label: `${patientName} - ${apt.type || "Session"}`,
-      date: new Date(apt.scheduledAt || "").toLocaleDateString(),
-    }]
-  })
+  const appointmentOptions = useAppointmentOptions(appointments, patients)
 
   return (
     <div className="space-y-4">
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="appointment">Select Appointment *</Label>
-          <Select
-            value={selectedAppointmentId}
-            onValueChange={(value) => {
-              setSelectedAppointmentId(value ?? "")
-              setTaskId(null)
-            }}
-          >
-            <SelectTrigger id="appointment">
-              <SelectValue placeholder="Choose an appointment..." />
-            </SelectTrigger>
-            <SelectContent>
-              {appointmentOptions.map((opt) => (
-                <SelectItem key={opt.id} value={opt.id || ""}>
-                  {opt.label} ({opt.date})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <AppointmentSelect
+          id="appointment"
+          value={selectedAppointmentId}
+          onChange={(value) => {
+            setSelectedAppointmentId(value)
+            setFormError(null)
+          }}
+          options={appointmentOptions}
+        />
 
         <NotesDocumentInput
           id="content"
           label="Session Notes/Transcript *"
           placeholder="Paste session notes, transcript, or key points..."
-          content={content}
-          onContentChange={setContent}
+          appointmentId={selectedAppointmentId}
+          purpose="summarize"
+          notes={notes}
         />
 
-        <Button type="submit" disabled={loading} className="w-full">
-          {loading ? (
+        <ErrorAlert message={formError} />
+        <ErrorAlert message={submitError?.message} />
+
+        <Button type="submit" disabled={busy} className="w-full">
+          {busy ? (
             <>
               <Loader2 className="size-4 mr-2 animate-spin" />
-              Submitting...
+              {loading ? "Submitting..." : "Summarizing..."}
             </>
           ) : (
             <>
@@ -381,7 +604,10 @@ function SummarizeNotesTab({ appointments, patients }: { appointments: Appointme
             </>
           )}
         </Button>
+        {running && <RunningNote seconds={elapsedSeconds} />}
       </form>
+
+      <ErrorAlert message={latestError} />
 
       {(taskId || displaySummary) && (
         <Card className="bg-muted/50">
@@ -419,12 +645,7 @@ function SummarizeNotesTab({ appointments, patients }: { appointments: Appointme
                 </Button>
               </div>
             )}
-            {(taskResult as any)?.error && (
-              <Alert variant="destructive">
-                <AlertTriangle className="size-4" />
-                <AlertDescription>{(taskResult as any).error}</AlertDescription>
-              </Alert>
-            )}
+            <ErrorAlert message={(taskResult as any)?.error} />
           </CardContent>
         </Card>
       )}
@@ -437,87 +658,74 @@ function SummarizeNotesTab({ appointments, patients }: { appointments: Appointme
 // ============================================================================
 
 function ExtractActionItemsTab({ appointments, patients }: { appointments: Appointment[]; patients: Patient[] }) {
-  const [selectedAppointmentId, setSelectedAppointmentId] = useState("")
-  const [content, setContent] = useState("")
-  const [taskId, setTaskId] = useState<string | null>(null)
+  const [selectedAppointmentId, setSelectedAppointmentId] = useSessionSelection("actions-appointment")
+  const notes = useAppointmentNotes(selectedAppointmentId, "actions")
+  const [taskId, setTaskId, latestError] = useLatestTask("action_items", selectedAppointmentId)
+  const [formError, setFormError] = useState<string | null>(null)
 
-  const { execute, loading } = useExtractActionItems()
-  const { data: taskResult } = useTaskStatus(taskId)
+  const { execute, loading, error: submitError } = useExtractActionItems()
+  const { data: taskResult, running, elapsedSeconds } = useTaskStatus(taskId)
   const selectedAppointment = appointments.find((item) => item.id === selectedAppointmentId)
   const liveActionItems = resolveActionItems(taskResult)
   const persistedActionItems = resolveActionItems({
     result: { actionItems: selectedAppointment?.actionItems },
   })
   const actionItems = liveActionItems.length > 0 ? liveActionItems : persistedActionItems
+  const busy = loading || Boolean(running)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selectedAppointmentId || !content.trim()) {
-      alert("Please select an appointment and provide content")
+    setFormError(null)
+    if (!selectedAppointmentId) {
+      setFormError("Select an appointment first.")
+      return
+    }
+    if (!notes.content.trim()) {
+      setFormError("Upload a notes file or paste session content first.")
       return
     }
 
     try {
       const result: any = await execute({
         appointmentId: selectedAppointmentId,
-        content,
+        content: notes.content,
+        filename: notes.filename || null,
       })
       setTaskId(result.taskId)
-      setContent("")
     } catch (err) {
       console.error("Failed to extract action items:", err)
     }
   }
 
-  const appointmentOptions = appointments.flatMap((apt) => {
-    const patientName = getResolvedPatientName(apt, patients)
-
-    if (!apt.id || !patientName) {
-      return []
-    }
-
-    return [{
-      id: apt.id,
-      label: `${patientName} - ${apt.type || "Session"}`,
-      date: new Date(apt.scheduledAt || "").toLocaleDateString(),
-    }]
-  })
+  const appointmentOptions = useAppointmentOptions(appointments, patients)
 
   return (
     <div className="space-y-4">
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="action-apt">Select Appointment *</Label>
-          <Select
-            value={selectedAppointmentId}
-            onValueChange={(value) => {
-              setSelectedAppointmentId(value ?? "")
-              setTaskId(null)
-            }}
-          >
-            <SelectTrigger id="action-apt">
-              <SelectValue placeholder="Choose an appointment..." />
-            </SelectTrigger>
-            <SelectContent>
-              {appointmentOptions.map((opt) => (
-                <SelectItem key={opt.id} value={opt.id || ""}>
-                  {opt.label} ({opt.date})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <AppointmentSelect
+          id="action-apt"
+          value={selectedAppointmentId}
+          onChange={(value) => {
+            setSelectedAppointmentId(value)
+            setFormError(null)
+          }}
+          options={appointmentOptions}
+        />
 
         <NotesDocumentInput
           id="action-content"
           label="Session Content *"
           placeholder="Paste session notes, goals discussed, or treatment plan..."
-          content={content}
-          onContentChange={setContent}
+          appointmentId={selectedAppointmentId}
+          purpose="actions"
+          notes={notes}
         />
 
-        <Button type="submit" disabled={loading} className="w-full">
-          {loading ? (
+        <ErrorAlert message={formError} />
+        <ErrorAlert message={submitError?.message} />
+
+        <Button type="submit" disabled={busy} className="w-full">
+          {busy ? (
             <>
               <Loader2 className="size-4 mr-2 animate-spin" />
               Extracting...
@@ -529,7 +737,10 @@ function ExtractActionItemsTab({ appointments, patients }: { appointments: Appoi
             </>
           )}
         </Button>
+        {running && <RunningNote seconds={elapsedSeconds} />}
       </form>
+
+      <ErrorAlert message={latestError} />
 
       {(taskId || actionItems.length > 0) && (
         <Card className="bg-muted/50">
@@ -563,12 +774,7 @@ function ExtractActionItemsTab({ appointments, patients }: { appointments: Appoi
                 ))}
               </div>
             )}
-            {(taskResult as any)?.error && (
-              <Alert variant="destructive">
-                <AlertTriangle className="size-4" />
-                <AlertDescription>{(taskResult as any).error}</AlertDescription>
-              </Alert>
-            )}
+            <ErrorAlert message={(taskResult as any)?.error} />
           </CardContent>
         </Card>
       )}
@@ -581,11 +787,12 @@ function ExtractActionItemsTab({ appointments, patients }: { appointments: Appoi
 // ============================================================================
 
 function GenerateProgressReportTab({ patients }: { patients: Patient[] }) {
-  const [selectedPatientId, setSelectedPatientId] = useState("")
-  const [taskId, setTaskId] = useState<string | null>(null)
+  const [selectedPatientId, setSelectedPatientId] = useSessionSelection("report-patient")
+  const [taskId, setTaskId, latestError] = useLatestTask("progress_report", selectedPatientId)
+  const [formError, setFormError] = useState<string | null>(null)
 
-  const { execute, loading } = useGenerateProgressReport()
-  const { data: taskResult } = useTaskStatus(taskId)
+  const { execute, loading, error: submitError } = useGenerateProgressReport()
+  const { data: taskResult, running, elapsedSeconds } = useTaskStatus(taskId)
   const selectedPatientRecord = patients.find((patient) => patient.id === selectedPatientId)
   const persistedProgressReport = selectedPatientRecord?.lastProgressReport?.trim() || null
   const progressReport =
@@ -595,11 +802,13 @@ function GenerateProgressReportTab({ patients }: { patients: Patient[] }) {
   const hasNoData = (taskResult as any)?.result?.status === "no_data"
   const dataCoverage = ((taskResult as any)?.result?.dataCoverage || {}) as Record<string, number>
   const dataQuality = (taskResult as any)?.result?.dataQuality as string | undefined
+  const busy = loading || Boolean(running)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setFormError(null)
     if (!selectedPatientId) {
-      alert("Please select a patient")
+      setFormError("Select a patient first.")
       return
     }
 
@@ -627,7 +836,7 @@ function GenerateProgressReportTab({ patients }: { patients: Patient[] }) {
             value={selectedPatientId}
             onValueChange={(value) => {
               setSelectedPatientId(value ?? "")
-              setTaskId(null)
+              setFormError(null)
             }}
           >
             <SelectTrigger id="report-patient">
@@ -646,11 +855,14 @@ function GenerateProgressReportTab({ patients }: { patients: Patient[] }) {
         </div>
 
         <p className="text-sm text-muted-foreground">
-          AI will analyze available mood check-ins, journals, clinical notes, generated summaries, and appointments.
+          AI will analyze available mood check-ins (without private notes), journals, clinical notes, generated summaries, and appointments.
         </p>
 
-        <Button type="submit" disabled={loading} className="w-full">
-          {loading ? (
+        <ErrorAlert message={formError} />
+        <ErrorAlert message={submitError?.message} />
+
+        <Button type="submit" disabled={busy} className="w-full">
+          {busy ? (
             <>
               <Loader2 className="size-4 mr-2 animate-spin" />
               Generating Report...
@@ -662,7 +874,10 @@ function GenerateProgressReportTab({ patients }: { patients: Patient[] }) {
             </>
           )}
         </Button>
+        {running && <RunningNote seconds={elapsedSeconds} />}
       </form>
+
+      <ErrorAlert message={latestError} />
 
       {(taskId || progressReport) && (
         <Card className="bg-muted/50">
@@ -710,12 +925,7 @@ function GenerateProgressReportTab({ patients }: { patients: Patient[] }) {
                 </AlertDescription>
               </Alert>
             )}
-            {(taskResult as any)?.error && (
-              <Alert variant="destructive">
-                <AlertTriangle className="size-4" />
-                <AlertDescription>{(taskResult as any).error}</AlertDescription>
-              </Alert>
-            )}
+            <ErrorAlert message={(taskResult as any)?.error} />
           </CardContent>
         </Card>
       )}
@@ -753,7 +963,7 @@ function AIAssistantPageContent() {
         <Alert>
           <Sparkles className="size-4" />
           <AlertDescription>
-            AI-generated drafts. Review before saving. Tasks run asynchronously and results are available in real time.
+            AI-generated drafts. Review before use. Uploaded notes and results are saved per appointment, so they are still here after a refresh.
           </AlertDescription>
         </Alert>
 

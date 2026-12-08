@@ -554,11 +554,11 @@ class AIUseCaseTests(unittest.IsolatedAsyncioTestCase):
     async def test_action_item_task_queues_meaningful_content(self):
         fake_db = Mock()
         fake_db.get_appointment.return_value = {"therapistUid": "therapist-1"}
-        fake_task = Mock(id="task-1")
         with (
             patch.object(ai, "db", fake_db),
             patch.object(ai, "verify_token", return_value={"uid": "therapist-1"}),
-            patch.object(ai.extract_action_items, "delay", return_value=fake_task) as delay,
+            patch.object(ai, "_safe_save_note_document") as save_notes,
+            patch.object(ai.ai_jobs, "submit", return_value="task-1") as submit,
         ):
             result = await ai.submit_extract_items(
                 ai.ExtractItemsRequest(
@@ -567,12 +567,19 @@ class AIUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 ),
                 "Bearer token",
             )
-        delay.assert_called_once_with(
+        kind, therapist_uid, target_id, _runner = submit.call_args.args
+        self.assertEqual(
+            (kind, therapist_uid, target_id),
+            ("action_items", "therapist-1", "appointment-1"),
+        )
+        save_notes.assert_called_once_with(
             "appointment-1",
+            "actions",
+            "therapist-1",
             "Patient will complete a sleep diary before the next session.",
+            None,
         )
         self.assertEqual(result["taskId"], "task-1")
-
 
 if __name__ == "__main__":
     unittest.main()

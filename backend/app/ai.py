@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+import time
 from typing import Any, Optional
 
 import httpx
@@ -12,11 +13,18 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 
+class AIServiceError(RuntimeError):
+    """An AI request failed; the message is safe to show to the therapist."""
+
+
 class AIClient:
     """Generate clinical-assistance text through OpenRouter."""
 
     _base_url = "https://openrouter.ai/api/v1/chat/completions"
     _model = "openrouter/free"
+    _request_timeout_seconds = 30.0
+    _max_attempts = 2
+    _retry_delay_seconds = 2.0
     _progress_sections = (
         "overall progress",
         "key improvements",
@@ -32,37 +40,75 @@ class AIClient:
                 "OPENROUTER_API_KEY is not configured. AI features are disabled."
             )
 
-    def _generate_text(self, prompt: str) -> Optional[str]:
-        """Generate text through OpenRouter's OpenAI-compatible endpoint."""
-        if not self.enabled:
-            return None
+    def _generate_text(self, prompt: str) -> str:
+        """Generate text through OpenRouter's OpenAI-compatible endpoint.
 
-        try:
-            response = httpx.post(
-                self._base_url,
-                headers={
-                    "Authorization": f"Bearer {settings.openrouter_api_key}",
-                    "Content-Type": "application/json",
-                    "HTTP-Referer": "http://localhost",
-                    "X-Title": "Moody Clinical Assistant",
-                },
-                json={
-                    "model": self._model,
-                    "messages": [{"role": "user", "content": prompt}],
-                },
-                timeout=60.0,
+        Raises AIServiceError with a therapist-readable reason on failure so the
+        job record can explain what went wrong instead of spinning forever.
+        """
+        if not self.enabled:
+            raise AIServiceError(
+                "AI is not configured on the server (OPENROUTER_API_KEY is missing)."
             )
-            response.raise_for_status()
-            payload = response.json()
-            content = payload["choices"][0]["message"]["content"]
+
+        last_error = "The AI provider did not respond."
+        for attempt in range(self._max_attempts):
+            if attempt:
+                time.sleep(self._retry_delay_seconds)
+            try:
+                response = httpx.post(
+                    self._base_url,
+                    headers={
+                        "Authorization": f"Bearer {settings.openrouter_api_key}",
+                        "Content-Type": "application/json",
+                        "HTTP-Referer": "http://localhost",
+                        "X-Title": "Moody Clinical Assistant",
+                    },
+                    json={
+                        "model": self._model,
+                        "messages": [{"role": "user", "content": prompt}],
+                    },
+                    timeout=self._request_timeout_seconds,
+                )
+            except httpx.TimeoutException:
+                last_error = "The AI provider took too long to respond."
+                logger.warning("OpenRouter request timed out (attempt %s)", attempt + 1)
+                continue
+            except httpx.HTTPError as err:
+                last_error = "Could not reach the AI provider."
+                logger.warning("OpenRouter request failed: %s", type(err).__name__)
+                continue
+
+            status_code = getattr(response, "status_code", 200)
+            if status_code in (401, 403):
+                raise AIServiceError(
+                    "The AI provider rejected the server's API key."
+                )
+            if status_code == 429:
+                last_error = "The AI provider is rate limiting requests. Try again in a minute."
+                continue
+            if status_code >= 500:
+                last_error = "The AI provider is temporarily unavailable."
+                continue
+            if status_code >= 400:
+                raise AIServiceError(
+                    f"The AI provider refused the request (HTTP {status_code})."
+                )
+
+            try:
+                payload = response.json()
+                content = payload["choices"][0]["message"]["content"]
+            except (KeyError, IndexError, TypeError, ValueError):
+                last_error = "The AI provider returned an unreadable response."
+                continue
             if not isinstance(content, str) or not content.strip():
-                raise ValueError("OpenRouter returned an empty response")
+                last_error = "The AI provider returned an empty response."
+                continue
 
             logger.info("AI request succeeded with openrouter/%s", self._model)
             return content
-        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as err:
-            logger.exception("OpenRouter request failed: %s", err)
-            return None
+
+        raise AIServiceError(last_error)
 
     def summarize_text(
         self,
@@ -139,8 +185,6 @@ Session content:
 {session_content}
 """
         response = self._generate_text(prompt)
-        if not response:
-            return None
         try:
             return {
                 "action_items": self._parse_action_items(response),

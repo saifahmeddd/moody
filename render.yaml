@@ -40,11 +40,9 @@ services:
     plan: free
     rootDir: backend
     buildCommand: pip install -r requirements.txt
-    # Run one low-concurrency AI worker inside the existing API service so a
-    # separate paid Render background-worker service is not required.
-    startCommand: >-
-      sh -c 'celery -A app.tasks:celery_app worker --loglevel=INFO --pool=solo --concurrency=1
-      & exec uvicorn app.main:app --host 0.0.0.0 --port $PORT'
+    # AI jobs run in-process (app/ai_jobs.py) with their state in Firestore,
+    # so no Redis broker or Celery worker is needed on Render.
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     envVars:
       - key: PYTHON_VERSION
         value: "3.11.11"

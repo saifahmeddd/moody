@@ -1,5 +1,31 @@
 # AI Job Pipeline with OpenRouter
 
+## Current runtime (December 2026)
+
+The API runs AI jobs **in-process** on a small thread pool (`backend/app/ai_jobs.py`).
+Redis and a Celery worker are no longer required; the Celery wrappers in
+`app/tasks.py` remain only for the docker-compose worker.
+
+- Each job is a document in `ai_tasks` (Admin SDK only): `kind`
+  (`summarize` | `action_items` | `progress_report`), `therapistUid`, `targetId`
+  (appointment or patient ID), `status` (`queued` → `processing` → `completed` | `failed`),
+  `result`, `error`, `createdAt`, `updatedAt`.
+- `GET /api/ai/task-status/{taskId}` returns only the caller's own jobs. A job still
+  running after 180 s is marked failed with a readable message.
+- `GET /api/ai/tasks/latest?kind=&targetId=` lets a refreshed page resume a running job
+  or show the last result.
+- Notes text for each appointment tab is stored in `ai_note_documents/{appointmentId}__{purpose}`
+  (`purpose` = `summarize` | `actions`), with `content` AES-GCM encrypted when
+  `PATIENT_DATA_ENCRYPTION_KEY` is set. It is kept off the appointment document because
+  patients can read their own appointments under `firestore.rules`.
+  `POST /api/ai/extract-document` saves it when `appointmentId` and `purpose` form
+  fields are sent; `GET/PUT /api/ai/notes-document` read and update it.
+- OpenRouter calls time out after 30 s and retry once on timeouts, 429 and 5xx. Failures
+  carry a reason (missing key, rejected key, rate limit, timeout) to the portal.
+- Progress reports never send the mood check-in `note` field to the model.
+
+The sections below describe the original Celery design.
+
 ## Overview
 
 The Moody Therapist Portal implements an asynchronous AI job pipeline powered by OpenRouter. This enables session summarization, action-item extraction, and progress reports without blocking user interactions.
@@ -158,7 +184,7 @@ pip install -r requirements.txt
 Add to `backend/.env`:
 
 ```env
-GEMINI_API_KEY=AIzaSyALUxGEfAu7CDrydZLUnjiMDZribPbxv44
+OPENROUTER_API_KEY=<your-openrouter-key>
 
 # Celery Configuration
 CELERY_BROKER_URL=redis://localhost:6379/0

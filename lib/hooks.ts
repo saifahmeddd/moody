@@ -17,8 +17,9 @@ import {
   serviceAPI,
   uploadsAPI,
   aiAPI,
+  type NotesPurpose,
 } from "./api";
-import { normalizeTaskStatus } from "./task-status";
+import { normalizeTaskStatus, type TaskStatus as TaskStatusValue } from "./task-status";
 import { auth } from "./firebase";
 
 const QUERY_STALE_TIME_MS = 30_000;
@@ -787,10 +788,19 @@ export function useDeleteFile() {
 }
 
 /**
- * Hook for extracting text from an uploaded notes document
+ * Hook for extracting text from an uploaded notes document. When a target is
+ * given the backend also saves the text for that appointment tab.
  */
 export function useExtractNotesFile() {
-  return useMutation((file: File) => aiAPI.extractNotesFile(file));
+  return useMutation(
+    ({
+      file,
+      target,
+    }: {
+      file: File;
+      target?: { appointmentId: string; purpose: NotesPurpose };
+    }) => aiAPI.extractNotesFile(file, target)
+  );
 }
 
 /**
@@ -798,8 +808,15 @@ export function useExtractNotesFile() {
  */
 export function useSummarizeNotes() {
   return useMutation(
-    ({ appointmentId, content }: { appointmentId: string; content: string }) =>
-      aiAPI.submitSummarizeTask(appointmentId, content)
+    ({
+      appointmentId,
+      content,
+      filename,
+    }: {
+      appointmentId: string;
+      content: string;
+      filename?: string | null;
+    }) => aiAPI.submitSummarizeTask(appointmentId, content, filename)
   );
 }
 
@@ -808,8 +825,15 @@ export function useSummarizeNotes() {
  */
 export function useExtractActionItems() {
   return useMutation(
-    ({ appointmentId, content }: { appointmentId: string; content: string }) =>
-      aiAPI.submitExtractItems(appointmentId, content)
+    ({
+      appointmentId,
+      content,
+      filename,
+    }: {
+      appointmentId: string;
+      content: string;
+      filename?: string | null;
+    }) => aiAPI.submitExtractItems(appointmentId, content, filename)
   );
 }
 
@@ -822,18 +846,100 @@ export function useGenerateProgressReport() {
   );
 }
 
+const TASK_POLL_INTERVAL_MS = 2_000;
+// Slightly longer than the backend's 180 s job deadline, so the server's own
+// timeout message normally wins and this is only a safety net.
+const TASK_CLIENT_DEADLINE_MS = 200_000;
+const TASK_MAX_CONSECUTIVE_ERRORS = 3;
+
+export interface AITaskState {
+  taskId?: string;
+  status: TaskStatusValue;
+  result?: any;
+  error?: string | null;
+  createdAt?: string | null;
+}
+
 /**
- * Hook for polling task status
+ * Poll an AI task until it completes or fails. Never spins forever: it stops
+ * on a terminal status, after repeated request failures, or at a deadline.
  */
 export function useTaskStatus(taskId: string | null) {
-  return useQuery(
-    "task-status",
-    () =>
-      taskId
-        ? aiAPI.getTaskStatus(taskId)
-        : Promise.resolve({ status: "idle" }),
-    [taskId],
-    // Poll every 2 seconds if task is running
-    taskId ? 2000 : null
-  );
+  const [data, setData] = useState<AITaskState | null>(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  useEffect(() => {
+    setData(null);
+    setElapsedSeconds(0);
+    if (!taskId) return;
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let consecutiveErrors = 0;
+    const startedAt = Date.now();
+    let serverStartedAt: number | null = null;
+
+    const tick = setInterval(() => {
+      const origin = serverStartedAt ?? startedAt;
+      setElapsedSeconds(Math.max(0, Math.round((Date.now() - origin) / 1000)));
+    }, 1_000);
+
+    const finish = (next: AITaskState) => {
+      if (cancelled) return;
+      setData(next);
+      clearInterval(tick);
+    };
+
+    const poll = async () => {
+      if (cancelled) return;
+      try {
+        const raw = await aiAPI.getTaskStatus(taskId);
+        if (cancelled) return;
+        consecutiveErrors = 0;
+        const created = raw?.createdAt ? Date.parse(raw.createdAt) : NaN;
+        if (!Number.isNaN(created)) serverStartedAt = created;
+        const next: AITaskState = {
+          ...raw,
+          status: normalizeTaskStatus(raw?.status),
+        };
+        if (next.status === "completed" || next.status === "failed") {
+          finish(next);
+          return;
+        }
+        if (Date.now() - (serverStartedAt ?? startedAt) > TASK_CLIENT_DEADLINE_MS) {
+          finish({
+            ...next,
+            status: "failed",
+            error: "The AI task is taking too long. Please try again.",
+          });
+          return;
+        }
+        setData(next);
+      } catch (err) {
+        if (cancelled) return;
+        consecutiveErrors += 1;
+        const message = err instanceof Error ? err.message : String(err);
+        if (
+          consecutiveErrors >= TASK_MAX_CONSECUTIVE_ERRORS ||
+          /not found/i.test(message) ||
+          Date.now() - startedAt > TASK_CLIENT_DEADLINE_MS
+        ) {
+          finish({ taskId, status: "failed", error: message });
+          return;
+        }
+      }
+      timer = setTimeout(poll, TASK_POLL_INTERVAL_MS);
+    };
+
+    void poll();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      clearInterval(tick);
+    };
+  }, [taskId]);
+
+  const running =
+    !!taskId && (!data || data.status === "pending" || data.status === "processing");
+  return { data, running, elapsedSeconds };
 }
