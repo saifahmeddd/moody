@@ -24,7 +24,9 @@ import { auth } from "./firebase";
 
 const QUERY_STALE_TIME_MS = 30_000;
 const MAX_QUERY_CACHE_ENTRIES = 50;
-const BACKGROUND_REFRESH_INTERVAL_MS = 7_000;
+// Each refresh costs Firestore reads on the free daily quota, so keep it
+// modest. Edits made in the portal still refresh their queries at once.
+const BACKGROUND_REFRESH_INTERVAL_MS = 60_000;
 const BACKGROUND_REFRESH_QUERY_KEYS = new Set([
   "patients",
   "patient",
@@ -208,9 +210,16 @@ function subscribeToQuery(
 function handleVisibilityChange() {
   if (typeof document === "undefined" || document.visibilityState === "hidden") return;
 
+  const now = Date.now();
   queryPollers.forEach((poller, key) => {
     if (poller.timer) clearTimeout(poller.timer);
     poller.timer = null;
+    // Only refetch on return to the tab when the data is due for a refresh.
+    const cached = queryCache.get(key);
+    if (cached && now - cached.cachedAt < BACKGROUND_REFRESH_INTERVAL_MS) {
+      scheduleQueryPoll(key);
+      return;
+    }
     void runSharedQuery(key, poller.queryFn, true)
       .then(() => notifyQuerySubscribers(key))
       .catch(() => {

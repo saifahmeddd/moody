@@ -1,8 +1,11 @@
 import os
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from google.api_core import exceptions as google_exceptions
 from app.firebase import get_firebase_app
+from app.api.security import QUOTA_EXCEEDED_DETAIL, invalidate_access_cache
 from app.api import health, auth, patients, appointments, services, mood, notes, alerts, notifications, uploads, ai
 
 app = FastAPI(title="Moody Therapist Portal API")
@@ -19,6 +22,21 @@ app.add_middleware(
 
 # Initialize Firebase Admin
 get_firebase_app()
+
+
+@app.exception_handler(google_exceptions.ResourceExhausted)
+async def firestore_quota_exceeded(_request: Request, _err: google_exceptions.ResourceExhausted):
+    """Report an exhausted Firestore quota plainly instead of as a server crash."""
+    return JSONResponse(status_code=503, content={"detail": QUOTA_EXCEEDED_DETAIL})
+
+
+@app.middleware("http")
+async def refresh_access_cache_after_account_changes(request: Request, call_next):
+    """Account and access changes go through /api/auth; drop cached access checks."""
+    response = await call_next(request)
+    if request.method not in {"GET", "HEAD", "OPTIONS"} and request.url.path.startswith("/api/auth"):
+        invalidate_access_cache()
+    return response
 
 uploads_dir = os.path.abspath(os.getenv("LOCAL_UPLOADS_DIR", "./uploads"))
 os.makedirs(uploads_dir, exist_ok=True)
