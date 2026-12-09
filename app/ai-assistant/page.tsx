@@ -414,7 +414,7 @@ function NotesDocumentInput({
               ? "Extracting text..."
               : notes.filename
                 ? `${notes.filename} loaded. Review the extracted text below.`
-                : "TXT, PDF, or DOCX up to 5 MB. Scanned PDFs require OCR."}
+                : "TXT, PDF, or DOCX up to 5 MB."}
         </p>
         <ErrorAlert message={error?.message} />
         <ErrorAlert message={notes.loadError} />
