@@ -253,7 +253,7 @@ export default function LoginPage() {
 
       <div className="mt-10 flex items-center justify-center gap-2 text-muted-foreground">
         <Shield size={12} />
-        <p className="text-xs text-foreground/80">HIPAA compliant &middot; End-to-end encrypted</p>
+        <p className="text-xs text-foreground/80">Encrypted in transit and at rest</p>
       </div>
     </div>
   )
